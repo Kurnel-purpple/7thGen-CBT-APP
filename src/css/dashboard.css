@@ -198,11 +198,71 @@
     font-family: var(--font-heading);
 }
 
+/* Row 1: subject on the left; class + scramble icon on the right */
+.exam-card-row1 {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.exam-card-row1 .exam-subject-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.exam-card-row1-end {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    padding-top: 1px;
+}
+
+.exam-card-class {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-color);
+    white-space: nowrap;
+}
+
+.exam-card-class svg {
+    width: 13px;
+    height: 13px;
+    stroke: currentColor;
+    stroke-width: 2.25;
+    flex-shrink: 0;
+}
+
+.exam-card-scramble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--primary-color, #1A73E8);
+}
+
+.exam-card-scramble svg {
+    width: 14px;
+    height: 14px;
+}
+
 .exam-meta {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 14px;
     margin-bottom: 14px;
+}
+
+/* The date keeps the right-hand side; the class's old spot stays empty */
+.exam-meta .exam-card-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    white-space: nowrap;
 }
 
 .mi {
@@ -227,7 +287,7 @@
 .exam-card-actions {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
     gap: 8px;
     padding-bottom: 14px;
     border-bottom: 1px solid var(--border-color);
@@ -979,13 +1039,13 @@
         height: 7px;
     }
 
+    /* Phones: Extensions left, Archive right, same as desktop */
     .exam-card-actions {
-        flex-direction: column;
+        flex-wrap: nowrap;
     }
 
     .exam-card-actions .pill-btn {
-        width: 100%;
-        justify-content: center;
+        min-height: 40px;
     }
 
     .dashboard-grid {

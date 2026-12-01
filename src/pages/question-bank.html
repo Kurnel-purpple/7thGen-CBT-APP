@@ -722,7 +722,7 @@
     </style>
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <!-- ========== SIDEBAR ========== -->
         <aside class="app-sidebar" id="app-sidebar">
@@ -738,12 +738,8 @@
                     <button onclick="closeSidebarMobile()" class="sidebar-close-btn" aria-label="Close menu" style="display:none; margin-left:auto; width:32px; height:32px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.8); font-size:1.1rem; cursor:pointer; align-items:center; justify-content:center; flex-shrink:0; line-height:1;">&times;</button>
                 </div>
 
-                <!-- Go Back + Dark Mode Toggle -->
+                <!-- Dark Mode Toggle (Back lives in the floating bottom bar) -->
                 <div class="qb-sidebar-utils">
-                    <button onclick="qbGoBack()" title="Go Back">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="20" height="20"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                        <span class="sidebar-nav-label" style="font-size:0.78rem; color:rgba(255,255,255,0.6); margin-left:4px;">Go Back</span>
-                    </button>
                     <button id="sidebar-theme-toggle" onclick="toggleThemeFromSidebar()" title="Toggle Dark Mode">
                         <span id="sidebar-theme-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></span>
                     </button>
@@ -1117,7 +1113,7 @@
                  view you are already on, offering that view's own actions
                  instead. Rendered by questionBank.js; the markup below is the
                  pre-JS default for the Saved view. -->
-            <nav class="bottom-nav bottom-nav-dynamic" id="qb-bottom-nav" role="navigation" aria-label="Question bank navigation">
+            <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating" id="qb-bottom-nav" role="navigation" aria-label="Question bank navigation">
                 <button class="bottom-nav-item" onclick="qbGoBack()">
                     <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></span>
                     <span>Back</span>

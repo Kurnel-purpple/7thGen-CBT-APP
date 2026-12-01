@@ -91,6 +91,7 @@
             let valid = 0;
             parsed.items.forEach(it => {
                 if (it.command) { valid += 1; return; }
+                if (!it.answer) { if (it.num >= 1 && it.num <= objective().length) valid += 1; cursor = it.num - 1; return; }
                 const num = it.num !== null && it.num !== undefined ? it.num : cursor + 1;
                 if (check(num, it.answer).ok) valid += 1;
                 cursor = num;
@@ -104,6 +105,10 @@
     /**
      * Run one heard phrase through a target. The target supplies:
      *   lastNum, apply(num, result), undo() → num|null, stop()
+     * and optionally:
+     *   select(num)  — "question N" alone: the next letter goes to N
+     *   advance(num) — after N is answered, decide what's selected next
+     *                  (otherwise lastNum = num, i.e. the following question)
      * Returns { added:[…], problems:[…] } for feedback.
      */
     function runPhrase(alternatives, target) {
@@ -120,11 +125,21 @@
                 else out.problems.push('Nothing to undo.');
                 return;
             }
+            if (!item.answer) {
+                const total = objective().length;
+                if (item.num < 1 || item.num > total) {
+                    out.problems.push(`There's no question ${item.num} — this exam has ${total} objective question${total === 1 ? '' : 's'}.`);
+                } else {
+                    if (target.select) target.select(item.num); else target.lastNum = item.num - 1;
+                    out.added.push({ selected: item.num });
+                }
+                return;
+            }
             const num = item.num !== null && item.num !== undefined ? item.num : target.lastNum + 1;
             const result = check(num, item.answer);
             if (!result.ok) { out.problems.push(result.message); return; }
             target.apply(num, result);
-            target.lastNum = num;
+            if (target.advance) target.advance(num); else target.lastNum = num;
             out.added.push({ num, answer: result.answer, detail: result.detail });
         });
 
@@ -135,7 +150,9 @@
     }
 
     function feedbackHtml(out) {
-        const parts = out.added.map(a => a.undone !== undefined
+        const parts = out.added.map(a => a.selected !== undefined
+            ? `Question ${a.selected} selected`
+            : a.undone !== undefined
             ? `Undid question ${a.undone}`
             : `<strong>${a.num}. ${a.answer}</strong>${a.detail ? ` <span class="voice-detail">${escapeHtml(a.detail)}</span>` : ''}`);
         if (out.problems.length) {
@@ -158,7 +175,45 @@
     // QuestionVoice — speak straight onto the question list
     // ═════════════════════════════════════════════════════════════════════
     const QuestionVoice = (function () {
-        const st = { session: null, listening: false, lastNum: 0, history: [] };
+        // cursor: the SELECTED question (1-based objective number) — a letter
+        // said on its own goes here. It moves to the next question after
+        // every answer, spoken or tapped. null = past the last question.
+        const st = { session: null, listening: false, lastNum: 0, cursor: null, history: [] };
+
+        const takesLetter = (q) => q && (q.type === 'mcq' || q.type === 'image_mcq' || q.type === 'true_false');
+
+        /** The next question after N that a letter can answer, or null. */
+        function nextAfter(num) {
+            const list = objective();
+            for (let i = num; i < list.length; i++) if (takesLetter(list[i])) return i + 1;
+            return null;
+        }
+
+        /** Highlight the selected question (and keep it highlighted through re-renders). */
+        function paint() {
+            document.querySelectorAll('#questions-container .question-summary-card.voice-current')
+                .forEach(c => c.classList.remove('voice-current'));
+            if (dock) dock.setTitle(st.listening && st.cursor ? 'Question ' + st.cursor + ' · say the answer' : 'Listening');
+            if (!st.listening || !st.cursor) return;
+            const q = objective()[st.cursor - 1];
+            const card = q && cardFor(q.id);
+            if (card) card.classList.add('voice-current');
+        }
+
+        function scrollToSelected() {
+            const q = st.cursor && objective()[st.cursor - 1];
+            const card = q && cardFor(q.id);
+            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function setCursor(n, opts) {
+            const scroll = !opts || opts.scroll !== false;
+            st.cursor = n;
+            st.lastNum = n ? n - 1 : objective().length;
+            target.lastNum = st.lastNum;
+            paint();
+            if (scroll) scrollToSelected();
+        }
 
         function cardFor(qId) {
             const container = $('questions-container');
@@ -167,11 +222,11 @@
                 .find(c => String(c.dataset.id) === String(qId)) || null;
         }
 
-        function showCard(qId) {
+        function showCard(qId, opts) {
             const card = cardFor(qId);
             if (!card) return;
             card.classList.remove('q-collapsed');
-            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (!opts || opts.scroll !== false) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
             global.VoiceInput.flash(card);
         }
 
@@ -197,14 +252,23 @@
             apply(num, result) {
                 const m = manager();
                 st.history.push({ num, snap: snapshot(result.q) });
-                if (result.q.type === 'true_false') {
-                    m.setCorrectTF(result.q.id, result.answer === 'T' ? 'true' : 'false');
-                } else {
-                    m.setCorrectOption(result.q.id, result.index);
-                }
-                // setCorrect* glide to the NEXT card for tap-marking; for voice
-                // the teacher needs to see the one they just answered.
-                showCard(result.q.id);
+                st._applying = true;
+                try {
+                    if (result.q.type === 'true_false') {
+                        m.setCorrectTF(result.q.id, result.answer === 'T' ? 'true' : 'false');
+                    } else {
+                        m.setCorrectOption(result.q.id, result.index);
+                    }
+                } finally { st._applying = false; }
+                // Flash the answered card; the view follows the selection,
+                // which advance() moves on to the next question.
+                showCard(result.q.id, { scroll: false });
+            },
+            advance(num) {
+                setCursor(nextAfter(num));
+            },
+            select(num) {
+                setCursor(num);
             },
             undo() {
                 const last = st.history.pop();
@@ -216,9 +280,9 @@
                     if (last.snap.correctAnswer === undefined) delete q.correctAnswer;
                     else q.correctAnswer = last.snap.correctAnswer;
                     m.renderQuestions();
-                    showCard(q.id);
+                    showCard(q.id, { scroll: false });
                 }
-                target.lastNum = st.history.length ? st.history[st.history.length - 1].num : Math.max(0, last.num - 1);
+                setCursor(last.num); // the undone question is selected again
                 return last.num;
             },
             stop() { stop(); }
@@ -269,12 +333,45 @@
         }
 
         function handlePhrase(alternatives) {
-            target.lastNum = st.lastNum;
+            target.lastNum = st.cursor ? st.cursor - 1 : objective().length;
             const out = runPhrase(alternatives, target);
             st.lastNum = target.lastNum;
+            if (!st.cursor && out.added.some(a => a.num)) {
+                out.problems.push('That was the last question. Say "question 5" to go back to one, or "done".');
+            }
             const fb = feedbackHtml(out);
             if (fb) setHeard(fb);
             updateProgress();
+            paint();
+        }
+
+        /**
+         * Tapping an option while listening moves the selection on too, so
+         * voice and taps can be mixed; and the highlight survives the list's
+         * re-renders. Wrapped once.
+         */
+        function hookManager() {
+            const m = manager();
+            if (!m || m._voiceHooked) return;
+            m._voiceHooked = true;
+            const indexOf = (qId) => objective().findIndex(q => String(q.id) === String(qId)) + 1;
+            ['setCorrectOption', 'setCorrectTF'].forEach((fn) => {
+                const original = m[fn];
+                m[fn] = function (qId) {
+                    const out = original.apply(this, arguments);
+                    if (st.listening && !st._applying) {
+                        const n = indexOf(qId);
+                        if (n > 0) { setCursor(nextAfter(n)); updateProgress(); }
+                    }
+                    return out;
+                };
+            });
+            const render = m.renderQuestions;
+            m.renderQuestions = function () {
+                const out = render.apply(this, arguments);
+                paint();
+                return out;
+            };
         }
 
         /** Next unanswered objective question, so "B" alone lands sensibly. */
@@ -296,11 +393,14 @@
             }
             stopOthers(api);
             activeOwner = api;
+            hookManager();
             st.history = [];
-            st.lastNum = firstUnansweredBefore();
             st.listening = true;
             setListeningUi(true);
-            setHeard({ html: 'Say the question number and the answer — “1 A”, “2 B”. Say “undo” to take one back.', tone: '' });
+            // Start on the first unanswered question (or the first one).
+            const first = firstUnansweredBefore();
+            setCursor(first < objective().length ? first + 1 : (nextAfter(0) || 1));
+            setHeard({ html: 'Say the answer for the highlighted question — “B” — and it moves on by itself. Say “question 7” to jump, “undo” to take one back.', tone: '' });
             updateProgress();
             st.session = global.VoiceInput.listen({
                 onPhrase: handlePhrase,
@@ -326,6 +426,7 @@
             st.listening = false;
             if (activeOwner === api) activeOwner = null;
             setListeningUi(false);
+            paint(); // clears the highlight
         }
 
         function toggle() {
@@ -342,7 +443,7 @@
             document.body.classList.add('voice-entry-on');
         }
 
-        const api = { init, start, stop, toggle, _handlePhrase: handlePhrase };
+        const api = { init, start, stop, toggle, _handlePhrase: handlePhrase, _state: st };
         return api;
     })();
 

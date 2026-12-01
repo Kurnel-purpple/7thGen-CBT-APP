@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="../modules/report_cards/css/report-cards.css">
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <!-- ========== SIDEBAR ========== -->
         <aside class="app-sidebar" id="app-sidebar">
@@ -376,7 +376,7 @@
          that view's own actions, so the bar never links to the page you are
          looking at. Rendered by reportCardDashboard.js; the markup below is
          the pre-JS default for the Generate view. -->
-    <nav class="bottom-nav bottom-nav-dynamic" id="rc-bottom-nav" role="navigation" aria-label="Report card navigation">
+    <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating" id="rc-bottom-nav" role="navigation" aria-label="Report card navigation">
         <button type="button" class="bottom-nav-item" onclick="(window.rcGoBack || Utils.goBack)()">
             <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></span>
             <span>Back</span>

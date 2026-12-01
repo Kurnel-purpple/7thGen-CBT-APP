@@ -3044,6 +3044,39 @@ body:has(.app-container.no-sidebar) {
     body.has-floating-nav .main-content {
         padding-bottom: 96px;
     }
+
+    /* Centre the pill on the content area, not the whole window: shift it
+       by half the sidebar's width (which changes when collapsed). */
+    body:has(.app-main-wrapper) .bottom-nav-floating {
+        left: calc(50% + var(--float-nav-offset, 0px) / 2);
+    }
+    body:has(.app-main-wrapper) { --float-nav-offset: 80px; }
+    body:has(.app-main-wrapper.sidebar-expanded) { --float-nav-offset: 240px; }
+    body:has(.app-container.no-sidebar) { --float-nav-offset: 0px; }
+
+    /* The floating bar carries Back on desktop, so the top bar's copy goes */
+    body.has-floating-nav .topbar-back-btn {
+        display: none !important;
+    }
+
+    /* Items that only make sense on the desktop pill (phones have the
+       sidebar/More menu for them) — and the reverse */
+    .bottom-nav-floating .bn-mobile-only {
+        display: none !important;
+    }
+}
+
+@media (min-width: 1025px) {
+    body:has(.app-main-wrapper) { --float-nav-offset: var(--sidebar-width, 240px); }
+    body:has(.app-main-wrapper.sidebar-collapsed) { --float-nav-offset: 80px; }
+    body:has(.app-container.no-sidebar) { --float-nav-offset: 0px; }
+}
+
+@media (max-width: 768px) {
+    .bottom-nav .bn-desktop-only,
+    .bottom-nav.bottom-nav-desktop-only {
+        display: none !important;
+    }
 }
 
 .bottom-nav-badge {

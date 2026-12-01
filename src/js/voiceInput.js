@@ -144,6 +144,7 @@
      *   "to be, for see"      → [{num:2, answer:'B'}, {num:4, answer:'C'}]
      *   "b c d"               → [{num:null, answer:'B'}, …]  (caller continues the count)
      *   "undo"                → [{command:'undo'}]
+     *   "question 7"          → [{num:7, answer:null}]   (select it; next letter goes there)
      * Words that fit nowhere come back in `unclear` so the teacher can be told.
      */
     function parseAnswerKey(text) {
@@ -166,7 +167,7 @@
 
             const num = readNumber(tokens, i);
             if (num) {
-                if (pendingNum !== null) unclear.push(String(pendingNum));
+                if (pendingNum !== null) items.push({ num: pendingNum, answer: null }); // "question 7" alone = select it
                 pendingNum = num.value;
                 i = num.next - 1;
                 continue;
@@ -190,7 +191,7 @@
             unclear.push(tok);
         }
 
-        if (pendingNum !== null) unclear.push(String(pendingNum));
+        if (pendingNum !== null) items.push({ num: pendingNum, answer: null }); // "question 7" alone = select it
         return { items, unclear };
     }
 

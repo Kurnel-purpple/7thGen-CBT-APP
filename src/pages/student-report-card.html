@@ -169,7 +169,7 @@
     </style>
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <!-- ========== SIDEBAR ========== -->
         <aside class="app-sidebar" id="app-sidebar">
@@ -257,7 +257,7 @@
          sit below the card list on a phone, so they need scrolling past a whole
          sheet to reach; these proxy to them. Both are absent until a card is
          selected, hence the optional call. Hidden above 768px by .bottom-nav. -->
-    <nav class="bottom-nav bottom-nav-dynamic rcd-no-print" role="navigation" aria-label="Report card actions">
+    <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating rcd-no-print" role="navigation" aria-label="Report card actions">
         <button class="bottom-nav-item" type="button" onclick="Utils.goBack()" aria-label="Go back">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             <span>Back</span>

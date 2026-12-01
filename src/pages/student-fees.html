@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="../modules/fees/css/fees.css">
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <aside class="app-sidebar" id="app-sidebar">
             <button id="sidebar-expand-btn" class="sidebar-expand-toggle" onclick="toggleTabletSidebar()" title="Toggle sidebar">
@@ -133,7 +133,7 @@
     </div>
 
     <!-- Mobile bottom nav -->
-    <nav class="bottom-nav" role="navigation" aria-label="Payment actions">
+    <nav class="bottom-nav bottom-nav-floating" role="navigation" aria-label="Payment actions">
         <button class="bottom-nav-item" type="button" onclick="Utils.goBack()" aria-label="Go back">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             <span>Back</span>

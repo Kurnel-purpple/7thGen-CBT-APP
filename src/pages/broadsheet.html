@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="../modules/broadsheet/css/broadsheet.css">
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <!-- ========== SIDEBAR ========== -->
         <aside class="app-sidebar" id="app-sidebar">
@@ -171,7 +171,7 @@
          must not inherit .bs-view's display toggling. Hidden above 768px by
          .bottom-nav; .bottom-nav-dynamic shares the width evenly so four items
          fit on a small phone. -->
-    <nav class="bottom-nav bottom-nav-dynamic" aria-label="Term broadsheet actions">
+    <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating" aria-label="Term broadsheet actions">
         <button type="button" class="bottom-nav-item" onclick="Utils.goBack()" aria-label="Go back">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             <span>Back</span>

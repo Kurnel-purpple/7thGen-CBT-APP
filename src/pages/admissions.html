@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="../modules/admissions/css/admissions.css">
 </head>
 
-<body>
+<body class="has-floating-nav">
     <div class="app-container">
         <aside class="app-sidebar" id="app-sidebar">
             <button id="sidebar-expand-btn" class="sidebar-expand-toggle" onclick="toggleTabletSidebar()" title="Toggle sidebar">
@@ -217,7 +217,7 @@
          Contextual: the slot for the screen you are already on is replaced by
          that screen's own primary verb, so the bar never links to where you
          already are. Rendered by admissionsDashboard.renderBottomNav(). -->
-    <nav class="bottom-nav bottom-nav-dynamic" id="adm-bottom-nav" role="navigation" aria-label="Admissions navigation"></nav>
+    <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating" id="adm-bottom-nav" role="navigation" aria-label="Admissions navigation"></nav>
 
     <!-- Session composer -->
     <div class="adm-modal" id="adm-session-modal" role="dialog" aria-modal="true" hidden>
