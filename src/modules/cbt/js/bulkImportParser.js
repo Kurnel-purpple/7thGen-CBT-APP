@@ -290,6 +290,78 @@ window.BulkImportParser = (function () {
      * This prevents words like "vanilla." inside normal sentences from
      * being misclassified (those don't match the "(letter)" format).
      */
+    /**
+     * Recognise options written without brackets and rewrite them to the
+     * "(a) " form the rest of the parser understands. Teachers paste from
+     * Word in whatever style they use; brackets shouldn't be required.
+     *
+     *   Inline, on one line, in order from A, at least two:
+     *     "Data are raw __. A. facts B. information C. programs"
+     *     "... A) facts B) information"   "... a. facts b. info"   "... a) x b) y"
+     *   On their own lines, CAPITAL letters only, in order from A:
+     *     "A. facts" / "B. information"   (or "A) facts")
+     *
+     * Deliberately NOT options (stay theory sub-questions, as the format
+     * guide documents):
+     *   - lowercase "a. / b." each on its own line
+     *   - inline items after a colon: "Define the following: a. RAM b. ROM"
+     *   - capital-letter lines that read like questions (end in "?") or are
+     *     long sentences
+     * Mutates and returns the block.
+     */
+    function normalizeLetterOptions(block) {
+        const MAX_LETTERS = 8; // A–H
+
+        // ── Inline: a run A, B, (C…) on one line ──
+        for (let li = 0; li < block.lines.length; li++) {
+            const line = block.lines[li];
+            const re = /(^|\s)([A-Ha-h])[.)](?=\s)/g;
+            const found = [];
+            let m;
+            while ((m = re.exec(line))) found.push({ idx: m.index + m[1].length, ch: m[2] });
+            for (let s = 0; s < found.length; s++) {
+                if (found[s].ch !== 'a' && found[s].ch !== 'A') continue;
+                const upper = found[s].ch === 'A';
+                const run = [found[s]];
+                for (let k = s + 1; k < found.length && run.length < MAX_LETTERS; k++) {
+                    const want = String.fromCharCode((upper ? 65 : 97) + run.length);
+                    if (found[k].ch === want) run.push(found[k]);
+                }
+                if (run.length < 2) continue;
+                // Text before A on this line, or earlier lines, is the stem.
+                const stemHere = line.slice(0, run[0].idx).trim();
+                if (!stemHere && li === 0) continue;
+                const stem = (li === 0 ? stemHere : (block.lines.slice(0, li).join(' ') + ' ' + stemHere)).trim();
+                if (/:\s*$/.test(stem)) continue; // "Define the following: a. … b. …"
+                let out = line;
+                for (let r = run.length - 1; r >= 0; r--) {
+                    const at = run[r].idx;
+                    out = out.slice(0, at) + '(' + run[r].ch.toLowerCase() + ') ' + out.slice(at + 2).replace(/^\s+/, '');
+                }
+                block.lines[li] = out;
+                return block;
+            }
+        }
+
+        // ── Own lines: "A. x" / "B. y" in capitals, in order ──
+        const optLines = [];
+        for (let li = 1; li < block.lines.length; li++) {
+            const mm = block.lines[li].match(/^\s*([A-H])[.)]\s+(.+)$/);
+            if (mm) optLines.push({ li, ch: mm[1], text: mm[2].trim() });
+        }
+        if (optLines.length >= 2 && optLines[0].ch === 'A') {
+            const run = [optLines[0]];
+            for (let k = 1; k < optLines.length; k++) {
+                if (optLines[k].ch === String.fromCharCode(65 + run.length)) run.push(optLines[k]);
+            }
+            const looksLikeOptions = run.length >= 2 && run.every(o => o.text.length <= 120 && !/\?\s*$/.test(o.text));
+            if (looksLikeOptions) {
+                run.forEach(o => { block.lines[o.li] = '(' + o.ch.toLowerCase() + ') ' + o.text; });
+            }
+        }
+        return block;
+    }
+
     function isObjectiveBlock(block) {
         const joined = block.lines.join(' ');
         const matches = joined.match(/\([a-zA-Z]\)\s+/g);
@@ -650,6 +722,7 @@ window.BulkImportParser = (function () {
         const parsed = [];
 
         for (const block of normalBlocks) {
+            if (!opts.forceTheory) normalizeLetterOptions(block);
             if (opts.forceTheory) {
                 parsed.push(parseTheory(block));
             } else if (isObjectiveBlock(block)) {
