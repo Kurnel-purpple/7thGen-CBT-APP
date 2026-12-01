@@ -93,8 +93,11 @@
 
         /* Bulk Import Modal — editor fills available height */
         #import-canvas-mount .wp-container { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-        #import-canvas-mount .wp-editor-wrapper { flex: 1; overflow: hidden; }
-        #import-canvas-mount .wp-editor-wrapper .ProseMirror { min-height: 280px; overflow-x: hidden; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+        /* The writing area scrolls inside the box (the toolbar stays put).
+           It used to be overflow:hidden, so a long paste was cut off at the
+           box's edge and the top questions couldn't be scrolled back to. */
+        #import-canvas-mount .wp-editor-wrapper { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+        #import-canvas-mount .wp-editor-wrapper .ProseMirror { min-height: max(280px, 100%); box-sizing: border-box; overflow: visible; white-space: pre-wrap; word-break: break-word; }
 
         /* Scheduling row mobile */
         @media (max-width: 768px) {

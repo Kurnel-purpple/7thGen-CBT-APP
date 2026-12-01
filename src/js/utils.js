@@ -660,6 +660,95 @@ const Utils = {
      * @param {string} [label] - optional text next to the spinner
      * @returns {Function} restore function — returns the element to its original state
      */
+    /**
+     * Full-screen "working on it" loader for actions that take a few seconds
+     * (publishing an exam, large saves). A soft overlay with a centred card,
+     * a spinning ring, a title and a status line that can change as the
+     * action moves through its steps. Sits below the app's dialogs, so a
+     * confirm raised mid-action still appears on top.
+     *
+     * Usage:
+     *   const loader = Utils.showPageLoader('Publishing your exam', 'Saving questions…');
+     *   loader.update('Adding to the Question Bank…');
+     *   loader.success('Published — opening your dashboard…');  // tick, stays up
+     *   loader.hide();                                          // on error / cancel
+     *
+     * @returns {{update:Function, success:Function, hide:Function, show:Function}}
+     */
+    showPageLoader: (title = 'Working…', status = '') => {
+        if (!document.getElementById('utils-page-loader-style')) {
+            const style = document.createElement('style');
+            style.id = 'utils-page-loader-style';
+            style.textContent = `
+                .utils-page-loader {
+                    position: fixed; inset: 0; z-index: 10000;
+                    display: flex; align-items: center; justify-content: center; padding: 16px;
+                    background: rgba(15, 17, 23, 0.42);
+                    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+                    animation: utils-pl-fade 0.18s ease-out;
+                }
+                .utils-page-loader[hidden] { display: none; }
+                .utils-page-loader-card {
+                    display: flex; flex-direction: column; align-items: center; text-align: center;
+                    gap: 14px; width: 100%; max-width: 320px; padding: 30px 26px 26px;
+                    border-radius: 20px; background: var(--card-bg, #fff); color: var(--text-color, #202124);
+                    border: 1px solid var(--border-color, #E0E0E0);
+                    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2); box-sizing: border-box;
+                    animation: utils-pl-pop 0.22s ease-out;
+                }
+                [data-theme="dark"] .utils-page-loader-card { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+                .utils-page-loader-ring {
+                    width: 52px; height: 52px; border-radius: 50%; position: relative;
+                    background: conic-gradient(from 0deg, transparent 0 18%, var(--primary-color, #1A73E8) 85%, transparent 100%);
+                    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+                            mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+                    animation: utils-spin 0.9s linear infinite;
+                }
+                .utils-page-loader-ring::after {
+                    content: ''; position: absolute; top: 0; left: 50%; width: 5px; height: 5px;
+                    margin-left: -2.5px; border-radius: 50%; background: var(--primary-color, #1A73E8);
+                }
+                .utils-page-loader-tick {
+                    display: none; width: 52px; height: 52px; border-radius: 50%;
+                    align-items: center; justify-content: center;
+                    background: color-mix(in srgb, var(--success-color, #34A853) 16%, transparent);
+                    color: var(--success-color, #34A853);
+                }
+                .utils-page-loader.is-done .utils-page-loader-ring { display: none; }
+                .utils-page-loader.is-done .utils-page-loader-tick { display: inline-flex; animation: utils-pl-pop 0.25s ease-out; }
+                .utils-page-loader-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
+                .utils-page-loader-status { margin: -6px 0 0; font-size: 0.86rem; line-height: 1.45; color: var(--light-text, #5F6368); min-height: 1.2em; }
+                @keyframes utils-spin { to { transform: rotate(360deg); } }
+                @keyframes utils-pl-fade { from { opacity: 0; } to { opacity: 1; } }
+                @keyframes utils-pl-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+                @media (prefers-reduced-motion: reduce) { .utils-page-loader-ring { animation-duration: 2.4s; } }
+            `;
+            document.head.appendChild(style);
+        }
+        const el = document.createElement('div');
+        el.className = 'utils-page-loader';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.innerHTML = `
+            <div class="utils-page-loader-card">
+                <div class="utils-page-loader-ring" aria-hidden="true"></div>
+                <div class="utils-page-loader-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+                <p class="utils-page-loader-title"></p>
+                <p class="utils-page-loader-status"></p>
+            </div>`;
+        el.querySelector('.utils-page-loader-title').textContent = title;
+        el.querySelector('.utils-page-loader-status').textContent = status;
+        document.body.appendChild(el);
+        const api = {
+            update(text) { el.querySelector('.utils-page-loader-status').textContent = text || ''; return api; },
+            success(text) { el.classList.add('is-done'); if (text) api.update(text); return api; },
+            hide() { el.hidden = true; return api; },
+            show() { el.hidden = false; el.classList.remove('is-done'); return api; },
+            remove() { el.remove(); }
+        };
+        return api;
+    },
+
     startButtonLoader: (el, label = '') => {
         if (!el) return () => { };
 

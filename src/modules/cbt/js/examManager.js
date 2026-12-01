@@ -2456,12 +2456,16 @@ const examManager = {
 
         // Disable submit button and show loading state
         const submitBtn = document.getElementById('publish-exam-btn') || document.querySelector('.create-exam-card-footer .btn-primary') || document.querySelector('button[type="submit"]');
-        const originalBtnText = submitBtn ? submitBtn.textContent : 'Publish Exam';
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.textContent = '⏳ Publishing...';
-            submitBtn.style.opacity = '0.7';
-        }
+        // Spinner on the button, and a full-screen loader once saving starts
+        // (after any "students in progress" confirm, which needs the screen).
+        const stopBtnLoader = Utils.startButtonLoader(submitBtn, 'Publishing…');
+        let pageLoader = null;
+        const qCount = examManager.questions.length;
+        const startPageLoader = () => {
+            if (!pageLoader && Utils.showPageLoader) {
+                pageLoader = Utils.showPageLoader('Publishing your exam', `Saving ${qCount} question${qCount === 1 ? '' : 's'}…`);
+            }
+        };
 
         // Process uploaded media - embed media data into questions for persistence
         const questionsWithMedia = examManager.questions.map(q => {
@@ -2515,11 +2519,7 @@ const examManager = {
                         );
                         if (!proceed) {
                             examManager._isPublishing = false;
-                            if (submitBtn) {
-                                submitBtn.disabled = false;
-                                submitBtn.textContent = originalBtnText;
-                                submitBtn.style.opacity = '1';
-                            }
+                            stopBtnLoader();
                             return;
                         }
                     }
@@ -2528,8 +2528,10 @@ const examManager = {
                     console.warn('Could not check in-progress attempts:', e);
                 }
 
+                startPageLoader();
                 await dataService.updateExam(examManager.currentExamId, examData);
             } else {
+                startPageLoader();
                 const created = await dataService.createExam(examData);
                 if (created && created.id) {
                     examData.id = created.id;
@@ -2538,6 +2540,7 @@ const examManager = {
             // Auto-save questions to Question Bank if opted in
             const saveToQbRadio = document.getElementById('exam-save-to-qb-yes');
             if (saveToQbRadio && saveToQbRadio.checked && window.__moduleLoader?.isModuleEnabled('question_bank')) {
+                if (pageLoader) pageLoader.update('Adding the questions to the Question Bank…');
                 try {
                     // Dynamically load the QB scripts if not already present.
                     // Order matters: the similarity engine and the review modal
@@ -2571,6 +2574,8 @@ const examManager = {
                             if (typeof dataService.analyzeExamQuestionsForBank === 'function' && window.DuplicateReview) {
                                 const analysis = await dataService.analyzeExamQuestionsForBank(qbMeta, questionsWithMedia);
                                 if (analysis.conflicts.length > 0) {
+                                    // The review needs the teacher — step the loader aside.
+                                    if (pageLoader) pageLoader.hide();
                                     decisions = await window.DuplicateReview.open(analysis.conflicts, {
                                         title: 'Possible duplicates found',
                                         subtitle: `${analysis.conflicts.length} of ${analysis.total} question`
@@ -2581,6 +2586,7 @@ const examManager = {
                                 }
                             }
 
+                            if (pageLoader) pageLoader.show().update('Adding the questions to the Question Bank…');
                             if (decisions === null) {
                                 console.log('[QB] Auto-import cancelled by user; exam still saved');
                             } else {
@@ -2598,15 +2604,16 @@ const examManager = {
             }
 
             window.onbeforeunload = null; // Disable warning
+            if (pageLoader) {
+                pageLoader.success('Published — opening your dashboard…');
+                await new Promise(res => setTimeout(res, 600)); // let the tick register
+            }
             window.location.href = 'teacher-dashboard.html';
         } catch (err) {
             // Re-enable button on error
             examManager._isPublishing = false;
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.textContent = originalBtnText;
-                submitBtn.style.opacity = '1';
-            }
+            if (pageLoader) pageLoader.remove();
+            stopBtnLoader();
             const msg = err.message || '';
             if (msg === 'NETWORK_ERROR') {
                 await Utils.showAlert('Connection Error', 'Unable to reach the server. Please check your internet connection and try again.');
