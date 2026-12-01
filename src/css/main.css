@@ -3258,3 +3258,25 @@ body:has(.app-container.no-sidebar) {
 .app-collapse.is-open svg { transform: rotate(180deg); }
 *:hover > .app-collapse { background: var(--primary-light); color: var(--primary-color); }
 @media (prefers-reduced-motion: reduce) { .app-collapse svg { transition: none; } }
+
+
+/* ============================================================
+   VISIBLE-HEIGHT FIX for phone browsers
+   100vh in a phone browser is the height with the browser's bars HIDDEN,
+   so anything pinned to the bottom of a 100vh panel (the menu's user name
+   and Log out) sat behind the browser's bottom bar and the phone's own
+   navigation buttons. 100dvh is the height actually visible right now.
+   Installed apps have no browser bars, which is why they were unaffected.
+   Older browsers without dvh keep the 100vh rules above.
+   ============================================================ */
+@supports (height: 100dvh) {
+    body { height: 100dvh; }
+    .app-container { height: 100dvh; }
+    .app-container.no-sidebar { min-height: 100dvh; }
+    .app-sidebar { height: 100dvh; }
+    .app-main-wrapper { height: 100dvh; }
+    .mobile-menu { height: 100dvh; }
+}
+/* And keep the menu's footer clear of a gesture bar where the device
+   reports one (env() is 0 everywhere else). */
+.app-sidebar .sidebar-profile { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
