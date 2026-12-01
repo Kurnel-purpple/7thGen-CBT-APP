@@ -610,13 +610,25 @@ window.BulkImportParser = (function () {
         // A header like "--- THEORY ---", "=== SECTION B ===", "SECTION B:",
         // or just "SECTION B" on its own line splits the text into two sections:
         // before = parse normally, after = force theory type.
+        //
+        // The header must be a line of its own. The old single regex let its
+        // \s match line breaks and its [^\n]* take the line before, so the
+        // last objective question above "THEORY" was swallowed into the
+        // marker and silently dropped — and a question ENDING in the word
+        // "theory" could be taken for the header.
         let forceTheorySection = '';
-        const theoryMarkerMatch = text.match(/\n[^\n]*[-=]*\s*(?:THEORY|SECTION\s+[A-Z\d]+)\s*[-=:]*\s*\n/i);
-        if (theoryMarkerMatch) {
-            const splitIdx = text.indexOf(theoryMarkerMatch[0]);
-            const markerEnd = splitIdx + theoryMarkerMatch[0].length;
-            forceTheorySection = text.slice(markerEnd);
-            text = text.slice(0, splitIdx);
+        {
+            const lines = text.split('\n');
+            const isHeader = (line) => {
+                const core = line.replace(/^[\s\-=*#_]+|[\s\-=*#_:.]+$/g, '');
+                return /^(?:SECTION\s+[A-Z\d]+(?:\s*[:.\-–—]?\s*THEORY(?:\s+QUESTIONS?)?)?|THEORY(?:\s+QUESTIONS?)?)$/i.test(core);
+            };
+            // Not the first line — same as before (a header needs text above it).
+            const at = lines.findIndex((line, i) => i > 0 && isHeader(line));
+            if (at > 0) {
+                forceTheorySection = lines.slice(at + 1).join('\n');
+                text = lines.slice(0, at).join('\n');
+            }
         }
 
         // ── Step 2b: Auto-number unnumbered paragraphs ──────────────

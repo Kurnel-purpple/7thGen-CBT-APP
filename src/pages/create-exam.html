@@ -87,7 +87,9 @@
         /* Bulk Import Modal — collapsible instructions arrow */
         #import-instructions-panel > summary::-webkit-details-marker { display: none; }
         #import-instructions-panel > summary::marker { display: none; }
-        #import-instructions-panel[open] > summary .import-toggle-icon { transform: rotate(90deg); }
+        #import-instructions-panel[open] > summary .import-toggle-icon svg { transform: rotate(180deg); }
+        #import-instructions-panel .import-toggle-icon { width: 24px; height: 24px; }
+        #import-instructions-panel .import-toggle-icon svg { width: 15px; height: 15px; }
 
         /* Bulk Import Modal — editor fills available height */
         #import-canvas-mount .wp-container { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
@@ -645,6 +647,598 @@
             .voice-dock-actions { flex-direction: row; }
             #voice-dock-done { display: none; }
         }
+
+        /* ==================================================================
+           DESKTOP LAYOUT (≥769px) — full screen. Settings panel on the left
+           (full height, off-white), white top bar with the page title, the
+           builder in the middle, actions in a floating bar at the bottom.
+           Phones and small tablets keep the original form (see
+           createExamLayout.js for how the settings boxes move).
+           ================================================================== */
+        .ce-settings { display: none; }
+
+        @media (max-width: 768px) {
+            .ce-dock-actions,
+            .ce-dock-sep { display: none !important; }
+        }
+
+        @media (min-width: 769px) {
+            :root {
+                --ce-aside-w: clamp(292px, 24vw, 340px);
+                --ce-top-h: 64px;
+                /* One step behind the main area, from the school's own theme:
+                   off-white in light mode, the deeper shade in dark mode. */
+                --ce-aside-bg: var(--bg, #F8F9FA);
+            }
+
+            /* The shell and card become the whole screen */
+            .create-exam-modal-shell,
+            [data-theme="dark"] .create-exam-modal-shell {
+                padding: 0;
+                min-height: 100vh;
+                background: var(--card-bg, #fff);
+            }
+            .create-exam-card {
+                max-width: none;
+                border-radius: 0;
+                box-shadow: none;
+                min-height: 100vh;
+            }
+
+            /* Top bar: white, from the panel's edge to the right of the screen */
+            .create-exam-card-header {
+                position: fixed;
+                top: 0;
+                left: var(--ce-aside-w);
+                right: 0;
+                height: var(--ce-top-h);
+                z-index: 60;
+                padding: 0 32px;
+                background: var(--card-bg, #fff);
+                border-bottom: 1px solid var(--border-color);
+                box-sizing: border-box;
+            }
+            .create-exam-card-header h2 { font-size: 1.25rem; }
+            /* Back (in the panel) replaces the close button on desktop */
+            .create-exam-card-header .close-modal-btn { display: none; }
+
+            /* Settings panel: full height, off-white */
+            .ce-settings {
+                display: flex;
+                flex-direction: column;
+                position: fixed;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: var(--ce-aside-w);
+                z-index: 61;
+                background: var(--ce-aside-bg);
+                border-right: 1px solid var(--border-color);
+                box-sizing: border-box;
+            }
+            .ce-settings-head {
+                flex: 0 0 var(--ce-top-h);
+                height: var(--ce-top-h);
+                display: flex;
+                align-items: center;
+                padding: 0 16px;
+                border-bottom: 1px solid var(--border-color);
+                box-sizing: border-box;
+            }
+            .ce-back {
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                border: none;
+                background: transparent;
+                color: var(--text-color);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: background-color 0.15s ease;
+            }
+            .ce-back svg { width: 20px; height: 20px; }
+            .ce-back:hover { background: var(--primary-light); color: var(--primary-color); }
+            .ce-back:active { transform: scale(0.95); }
+            .ce-back:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+
+            .ce-settings-body {
+                flex: 1;
+                overflow-y: auto;
+                padding: 8px 20px 28px;
+            }
+            /* A thin rounded pill: faint until the panel is hovered. Only the
+               ::-webkit-scrollbar rules here — setting scrollbar-width or
+               scrollbar-color would make Chrome ignore them and draw the fat
+               Windows bar (Firefox gets its own thin bar from main.css). */
+            .ce-settings-body::-webkit-scrollbar { width: 8px; }
+            .ce-settings-body::-webkit-scrollbar-track { background: transparent; }
+            .ce-settings-body::-webkit-scrollbar-thumb {
+                background-color: rgba(0, 0, 0, 0.08);
+                border-radius: 50px;
+                border: 2px solid transparent;  /* 8px gutter, 4px visible pill */
+                background-clip: padding-box;
+            }
+            .ce-settings-body:hover::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.22); }
+            .ce-settings-body::-webkit-scrollbar-thumb:active { background-color: rgba(0, 0, 0, 0.35); }
+            [data-theme="dark"] .ce-settings-body::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.08); }
+            [data-theme="dark"] .ce-settings-body:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.22); }
+
+            .ce-section-label {
+                margin: 22px 0 4px;
+                font-size: 0.68rem;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--light-text);
+            }
+
+            /* Panel text: small, normal weight, a soft dark grey — nothing
+               shouts. Icons: grey, small, thin. */
+            .ce-settings { --ce-label: color-mix(in srgb, var(--text-color) 78%, var(--ce-aside-bg)); }
+            .ce-ico {
+                flex: 0 0 18px;
+                width: 18px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--light-text);
+            }
+            .ce-ico svg { width: 18px; height: 18px; stroke-width: 1.75; }
+
+            /* Rows (fields and toggles alike): icon + label on the left, the
+               control on the right, a hairline between rows. */
+            .ce-field,
+            .ce-toggle-row {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 50px;
+                padding: 7px 0;
+                border-bottom: 1px solid var(--border-color);
+            }
+            .ce-slot { flex: 1; min-width: 0; }
+            .ce-slot .form-group { margin-bottom: 0; }
+            .ce-slot label,
+            .ce-toggle-text {
+                font-size: 0.82rem;
+                font-weight: 500;
+                color: var(--ce-label);
+                white-space: nowrap; /* labels never break ("Save to Question Bank") */
+            }
+            .ce-slot .form-control {
+                box-sizing: border-box;
+                background: var(--card-bg, #fff);
+                font-size: 0.88rem;
+                font-weight: 500;
+            }
+
+            /* Inline fields (Term, Duration, Passing Score): label left,
+               compact input right */
+            .ce-field.ce-inline .form-group {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+            }
+            .ce-field.ce-inline label { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+            .ce-field.ce-inline .form-control {
+                flex: 0 0 auto;
+                height: 38px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+            }
+            .ce-field.ce-inline select.form-control { width: 124px; }
+            .ce-field.ce-inline input.form-control { width: 72px; text-align: center; padding-left: 8px; padding-right: 8px; }
+
+            /* Stacked field (Scheduled Date & Time): label on top, full width */
+            .ce-field.ce-stacked { align-items: flex-end; padding-top: 10px; padding-bottom: 12px; }
+            .ce-field.ce-stacked .ce-ico { height: var(--ce-input-h, 40px); }
+            .ce-field.ce-stacked label { display: block; margin-bottom: 6px; }
+            .ce-field.ce-stacked .form-control { width: 100%; height: 40px; }
+
+            /* Toggle rows */
+            .ce-toggle-row { justify-content: space-between; cursor: pointer; }
+            .ce-toggle-row[hidden] { display: none; }
+            .ce-toggle-text { flex: 1; min-width: 0; }
+            .ce-toggle-note {
+                display: block;
+                white-space: normal;
+                font-size: 0.72rem;
+                font-weight: 400;
+                font-style: italic;
+                color: var(--light-text);
+            }
+            .ce-toggle-note[hidden] { display: none; }
+            .ce-toggle-row.is-locked { cursor: not-allowed; opacity: 0.6; }
+
+            /* The switch */
+            .ce-switch { position: relative; flex: 0 0 auto; width: 40px; height: 24px; }
+            .ce-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: inherit; }
+            .ce-switch-track {
+                position: absolute;
+                inset: 0;
+                border-radius: 50px;
+                background: var(--border-color);
+                transition: background-color 0.18s ease;
+                pointer-events: none;
+            }
+            [data-theme="dark"] .ce-switch-track { background: var(--dm-surface-3, #2C3150); }
+            .ce-switch-track::after {
+                content: '';
+                position: absolute;
+                top: 3px;
+                left: 3px;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: #fff;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+                transition: transform 0.18s ease;
+            }
+            .ce-switch input:checked + .ce-switch-track { background: var(--primary-color); }
+            .ce-switch input:checked + .ce-switch-track::after { transform: translateX(16px); }
+            .ce-switch input:focus-visible + .ce-switch-track { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+            .ce-switch input:disabled + .ce-switch-track { opacity: 0.5; }
+
+            /* Proctoring level, shown when proctoring is on */
+            .ce-proctor-mode { padding: 10px 0 10px 30px; border-bottom: 1px solid var(--border-color); }
+            .ce-proctor-mode[hidden] { display: none; }
+            .ce-segment {
+                display: inline-flex;
+                padding: 3px;
+                border-radius: 50px;
+                background: var(--card-bg, #fff);
+                border: 1px solid var(--border-color);
+            }
+            .ce-segment button {
+                min-width: 76px;
+                min-height: 34px;
+                padding: 6px 14px;
+                border: none;
+                border-radius: 50px;
+                background: transparent;
+                color: var(--light-text);
+                font: inherit;
+                font-size: 0.85rem;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .ce-segment button[aria-checked="true"] { background: var(--primary-color); color: #fff; }
+            .ce-proctor-hint {
+                margin: 8px 0 0;
+                font-size: 0.76rem;
+                line-height: 1.45;
+                color: var(--light-text);
+            }
+
+            /* The rows those boxes lived in are empty on desktop; the radio
+               buttons inside stay in the page (hidden) as the stored values. */
+            .create-exam-row1,
+            .create-exam-row3,
+            .create-exam-row-proctoring { display: none; }
+            .create-exam-row-proctoring + .create-exam-divider { display: none; }
+
+            /* The builder: right of the panel, under the top bar, clear of the dock */
+            .create-exam-card-body {
+                margin-left: var(--ce-aside-w);
+                padding: calc(var(--ce-top-h) + 28px) 40px 140px;
+            }
+            #create-exam-form { max-width: 1040px; margin: 0 auto; }
+
+            /* Floating action bar */
+            .create-exam-card-footer {
+                position: fixed;
+                bottom: 20px;
+                left: calc(var(--ce-aside-w) + 24px);
+                right: 24px;
+                margin: 0 auto;
+                width: max-content;
+                max-width: calc(100vw - var(--ce-aside-w) - 48px);
+                z-index: 70;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 10px 12px 10px 18px;
+                border: 1px solid var(--border-color);
+                border-radius: 50px;
+                background: var(--card-bg, #fff);
+                box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
+                box-sizing: border-box;
+            }
+            [data-theme="dark"] .create-exam-card-footer {
+                background: var(--card-bg);
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            }
+            .ce-dock-actions {
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: nowrap;
+            }
+            .ce-dock-actions .ghost-cta { white-space: nowrap; }
+            .ce-dock-actions .ghost-cta[hidden] { display: none; }
+            .ce-dock-sep {
+                width: 1px;
+                align-self: stretch;
+                margin: 4px 6px;
+                background: var(--border-color);
+            }
+            .create-exam-card-footer .btn { white-space: nowrap; }
+
+            /* Keep the scroll helper above the floating bar */
+            .scroll-action-btn { bottom: 96px; }
+
+            /* Voice dock sits above the action bar */
+            .voice-dock { bottom: 96px; }
+        }
+
+        /* Narrow desktops: drop the action labels to icons so the bar fits */
+        @media (min-width: 769px) and (max-width: 1180px) {
+            .ce-dock-actions { gap: 6px; }
+            .ce-dock-actions .ghost-cta {
+                font-size: 0;
+                gap: 0;
+                width: 40px;
+                height: 40px;
+                justify-content: center;
+                border-radius: 50%;
+            }
+            .ce-dock-actions .ghost-cta svg { width: 20px; height: 20px; }
+            .ce-dock-actions .ghost-cta:hover { background: var(--primary-light); opacity: 1; }
+        }
+
+        /* ==================================================================
+           Bulk Import and Add / Edit Question as full-screen pages (≥769px),
+           in the same layout as Create Exam: settings panel left (with the
+           back arrow), white top bar with the title, the work area, and the
+           actions in a floating bar. Phones keep the pop-ups.
+           ================================================================== */
+        .ce-phone-only { display: inline; }
+
+        @media (min-width: 769px) {
+            .ce-phone-only { display: none; }
+
+            .modal.ce-page {
+                background: var(--card-bg, #fff);
+                backdrop-filter: none;
+                overflow: hidden;
+            }
+            .modal.ce-page > .modal-content {
+                position: fixed;
+                inset: 0;
+                width: auto !important;
+                max-width: none !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0;
+                display: block !important;
+                border: none;
+                border-radius: 0;
+                box-shadow: none;
+                background: var(--card-bg, #fff);
+                animation: ce-page-in 0.16s ease-out;
+            }
+            @keyframes ce-page-in { from { opacity: 0; } to { opacity: 1; } }
+
+            /* Top bar */
+            .modal.ce-page .modal-header {
+                position: fixed;
+                top: 0;
+                left: var(--ce-aside-w);
+                right: 0;
+                height: var(--ce-top-h);
+                margin: 0;
+                padding: 0 32px;
+                background: var(--card-bg, #fff);
+                border-bottom: 1px solid var(--border-color);
+                box-sizing: border-box;
+                z-index: 3;
+            }
+            .modal.ce-page .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--text-color); }
+            .modal.ce-page .modal-header .close-btn { display: none; }
+
+            /* Work area */
+            .modal.ce-page .modal-body {
+                position: fixed;
+                top: var(--ce-top-h);
+                left: var(--ce-aside-w);
+                right: 0;
+                bottom: 0;
+                overflow-y: auto;
+                max-height: none;
+                padding: 28px 40px 120px !important;
+                box-sizing: border-box;
+            }
+            .modal.ce-page .modal-body > * {
+                width: 100%;
+                max-width: 1040px;
+                margin-left: auto;
+                margin-right: auto;
+                box-sizing: border-box;
+            }
+            #import-modal.ce-page #import-canvas-mount,
+            #import-modal.ce-page #import-textarea { min-height: calc(100vh - var(--ce-top-h) - 170px); }
+
+            /* Floating action bar */
+            .modal.ce-page .modal-footer {
+                position: fixed;
+                bottom: 20px;
+                left: calc(var(--ce-aside-w) + 24px);
+                right: 24px;
+                margin: 0 auto;
+                width: max-content;
+                max-width: calc(100vw - var(--ce-aside-w) - 48px);
+                z-index: 4;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 10px 12px;
+                border: 1px solid var(--border-color);
+                border-radius: 50px;
+                background: var(--card-bg, #fff);
+                box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
+            }
+            [data-theme="dark"] .modal.ce-page .modal-footer { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+            .modal.ce-page .modal-footer .btn { border-radius: 50px; white-space: nowrap; }
+
+            /* Panel pieces */
+            .ce-page-aside { z-index: 5; }
+            .ce-panel-hint {
+                margin: 8px 0 0 30px;
+                font-size: 0.74rem;
+                line-height: 1.45;
+                color: var(--light-text);
+            }
+            .ce-page-aside .ce-field.ce-inline input.form-control { width: 72px !important; margin: 0 !important; }
+
+            /* Question type: a vertical list */
+            /* The moved pieces carry inline styles from the pop-up; the panel's
+               own look has to win over them. */
+            .ce-type-slot > div > label { display: none !important; }
+            .ce-page-aside .ce-slot label {
+                font-size: 0.82rem !important;
+                font-weight: 500 !important;
+                text-transform: none !important;
+                letter-spacing: 0 !important;
+                color: var(--ce-label) !important;
+            }
+            .ce-type-slot .question-type-selector {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                margin: 0;
+                padding: 4px 0 6px;
+                border-bottom: 1px solid var(--border-color);
+            }
+            .ce-type-slot .question-type-selector .type-btn {
+                display: flex;
+                align-items: center;
+                width: 100%;
+                min-height: 38px;
+                padding: 8px 12px;
+                border: none;
+                border-radius: 10px;
+                background: transparent;
+                color: var(--ce-label);
+                font: inherit;
+                font-size: 0.85rem;
+                font-weight: 500;
+                text-align: left;
+                box-shadow: none;
+                cursor: pointer;
+            }
+            .ce-type-slot .question-type-selector .type-btn:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+            .ce-type-slot .question-type-selector .type-btn.active {
+                background: var(--primary-light);
+                color: var(--primary-color);
+                font-weight: 600;
+            }
+
+            /* Format guide: open, flat, in the panel */
+            .ce-guide-slot details > summary { display: none !important; }
+            .ce-guide-slot details > div {
+                margin: 0 !important;
+                padding: 4px 0 0 !important;
+                background: transparent !important;
+                font-size: 0.8rem !important;
+                line-height: 1.5;
+                color: var(--ce-label) !important;
+            }
+            .ce-guide-slot pre {
+                background: var(--card-bg, #fff) !important;
+                border: 1px solid var(--border-color);
+                border-radius: 8px !important;
+                padding: 8px 10px !important;
+                font-size: 0.76rem !important;
+            }
+        }
+
+        /* Bulk Import: "Confirm marks" step (every screen size) */
+        .im-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10001;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(3px);
+            animation: im-fade 0.18s ease-out;
+        }
+        .im-card {
+            width: 100%;
+            max-width: 440px;
+            padding: 24px;
+            border-radius: 20px;
+            background: var(--card-bg, #fff);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+            box-sizing: border-box;
+            animation: im-pop 0.2s ease-out;
+        }
+        [data-theme="dark"] .im-card { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+        .im-card h3 { margin: 0 0 6px; font-size: 1.15rem; font-weight: 700; }
+        .im-lead { margin: 0 0 14px; font-size: 0.88rem; line-height: 1.5; color: var(--light-text); }
+        .im-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 0;
+            border-top: 1px solid var(--border-color);
+            cursor: text;
+        }
+        .im-row:last-of-type { border-bottom: 1px solid var(--border-color); }
+        .im-row-text { display: flex; flex-direction: column; min-width: 0; }
+        .im-row-label { font-size: 0.92rem; font-weight: 600; color: var(--text-color); }
+        .im-row-sub { font-size: 0.78rem; color: var(--light-text); }
+        .im-row-input { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+        .im-row-input input {
+            width: 76px;
+            height: 44px;
+            padding: 0 8px;
+            text-align: center;
+            font: inherit;
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--text-color);
+            background: var(--card-bg, #fff);
+            border: 1.5px solid var(--border-color);
+            border-radius: 10px;
+            box-sizing: border-box;
+        }
+        .im-row-input input:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-light); }
+        /* No browser spinner arrows — the box is for typing a number */
+        .im-row-input input { -moz-appearance: textfield; appearance: textfield; }
+        .im-row-input input::-webkit-outer-spin-button,
+        .im-row-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .im-actions .btn { white-space: nowrap; }
+        .im-unit { font-size: 0.8rem; color: var(--light-text); white-space: nowrap; }
+        .im-error { margin: 10px 0 0; font-size: 0.82rem; color: #EA4335; }
+        .im-error[hidden] { display: none; }
+        .im-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+        .im-actions .btn { min-height: 44px; }
+        .im-closing { opacity: 0; transition: opacity 0.18s ease; }
+        @keyframes im-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes im-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+
+        /* Phones: a bottom sheet, like the app's other dialogs */
+        @media (max-width: 768px) {
+            .im-overlay { align-items: flex-end; padding: 0; }
+            .im-card {
+                max-width: none;
+                border-radius: 20px 20px 0 0;
+                padding: 22px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+                animation: im-sheet 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .im-actions .btn { flex: 1; }
+            @keyframes im-sheet { from { transform: translateY(100%); } to { transform: none; } }
+        }
+        @media (prefers-reduced-motion: reduce) { .im-overlay, .im-card { animation: none; } }
     </style>
 </head>
 
@@ -681,10 +1275,67 @@
             <div class="create-exam-card-body">
             <form id="create-exam-form">
 
+                <!-- Desktop (≥769px) settings panel: full height on the left.
+                     The Term / Schedule / Duration / Passing Score boxes are
+                     MOVED in here by createExamLayout.js (same elements, so all
+                     existing code keeps working) and moved back on phones. The
+                     switches drive the hidden radio buttons, which stay the
+                     stored values that saving, editing and drafts read. -->
+                <aside class="ce-settings" aria-label="Exam settings">
+                    <div class="ce-settings-head">
+                        <button type="button" class="ce-back" onclick="CreateExamLayout.back()" title="Back" aria-label="Back">
+                            <svg class="app-back-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                        </button>
+                    </div>
+                    <div class="ce-settings-body">
+                        <div class="ce-section-label">Exam details</div>
+                        <div class="ce-field ce-inline">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+                            <div class="ce-slot" data-slot="term"></div>
+                        </div>
+                        <div class="ce-field ce-stacked">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+                            <div class="ce-slot" data-slot="schedule"></div>
+                        </div>
+                        <div class="ce-field ce-inline">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 00-.59-1.42L12 12l-4.41 4.41A2 2 0 007 17.83V22"/><path d="M7 2v4.17a2 2 0 00.59 1.42L12 12l4.41-4.41A2 2 0 0017 6.17V2"/></svg></span>
+                            <div class="ce-slot" data-slot="duration"></div>
+                        </div>
+                        <div class="ce-field ce-inline">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span>
+                            <div class="ce-slot" data-slot="pass"></div>
+                        </div>
+
+                        <div class="ce-section-label">Options</div>
+                        <label class="ce-toggle-row" for="ce-scramble-switch">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></span>
+                            <span class="ce-toggle-text">Scramble questions</span>
+                            <span class="ce-switch"><input type="checkbox" id="ce-scramble-switch" role="switch"><span class="ce-switch-track"></span></span>
+                        </label>
+                        <label class="ce-toggle-row" for="ce-qb-switch" id="ce-qb-row" hidden>
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span>
+                            <span class="ce-toggle-text">Save to Question Bank<small class="ce-toggle-note" id="ce-qb-note" hidden>Already in the Question Bank</small></span>
+                            <span class="ce-switch"><input type="checkbox" id="ce-qb-switch" role="switch"><span class="ce-switch-track"></span></span>
+                        </label>
+                        <label class="ce-toggle-row" for="ce-proctor-switch" title="Warn: records and warns the student, but never submits for them. Strict: a second breach, or a confirmed close, submits the exam and locks it until you grant a retake.">
+                            <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                            <span class="ce-toggle-text">Proctoring</span>
+                            <span class="ce-switch"><input type="checkbox" id="ce-proctor-switch" role="switch"><span class="ce-switch-track"></span></span>
+                        </label>
+                        <div class="ce-proctor-mode" id="ce-proctor-mode" hidden>
+                            <div class="ce-segment" role="radiogroup" aria-label="Proctoring level">
+                                <button type="button" role="radio" data-mode="warn" aria-checked="false">Warn</button>
+                                <button type="button" role="radio" data-mode="strict" aria-checked="false">Strict</button>
+                            </div>
+                            <p class="ce-proctor-hint" id="ce-proctor-hint"></p>
+                        </div>
+                    </div>
+                </aside>
+
                 <!-- Row 1: Term (25%) + Scheduled Date + Scheduled Time -->
                 <div class="create-exam-row1">
                     <div class="term-col">
-                        <div class="form-group">
+                        <div class="form-group" data-ce-field="term">
                             <label for="exam-title">Term</label>
                             <select id="exam-title" class="form-control" required data-default-term>
                                 <option value="" disabled selected>Select Term</option>
@@ -695,7 +1346,7 @@
                         </div>
                     </div>
                     <div class="schedule-cols">
-                        <div class="form-group">
+                        <div class="form-group" data-ce-field="schedule">
                             <label for="exam-scheduled-date">Scheduled Date & Time</label>
                             <!-- data-native: the design rules keep this field's existing
                                  picker (CLAUDE.md, Create Exam Row 1) -->
@@ -757,13 +1408,13 @@
                 <!-- Row 3: Duration + Passing Score + Scramble + Save-to-QB (QB shown only when the module is enabled) -->
                 <div class="create-exam-row3">
                     <div class="compact-col">
-                        <div class="form-group">
+                        <div class="form-group" data-ce-field="duration">
                             <label for="exam-duration">Duration (min)</label>
                             <input type="number" id="exam-duration" class="form-control" min="5" value="30" required>
                         </div>
                     </div>
                     <div class="compact-col">
-                        <div class="form-group">
+                        <div class="form-group" data-ce-field="pass">
                             <label for="exam-pass-score">Passing Score (%)</label>
                             <input type="number" id="exam-pass-score" class="form-control" min="0" max="100" value="50" required>
                         </div>
@@ -832,25 +1483,6 @@
                 <!-- Row 6: Questions -->
                 <div class="section-header section-header-questions" style="margin-bottom: 12px;">
                     <h3 style="font-family: var(--font-heading); font-size: 1.1rem; font-weight: 700; color: var(--text-color); margin: 0;">Questions</h3>
-                    <div class="actions" style="display: flex; gap: 16px; align-items: center;">
-                        <button type="button" class="ghost-cta" onclick="examManager.openImportModal()" style="--cta-color: var(--primary-color);">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                            Bulk Import
-                        </button>
-                        <button type="button" class="ghost-cta" id="add-question-btn" onclick="examManager.openAddQuestionModal()" style="--cta-color: var(--primary-color);">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-                            Add Question
-                        </button>
-                        <button type="button" class="ghost-cta" id="answer-key-btn" onclick="examManager.openAnswerKeyModal()" style="--cta-color: var(--primary-color);">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-                            Answer Key
-                        </button>
-                        <!-- Voice Entry module: shown by QuestionVoice.init() -->
-                        <button type="button" class="ghost-cta" id="voice-mark-btn" hidden aria-pressed="false" onclick="QuestionVoice.toggle()" style="--cta-color: var(--primary-color);" title="Say “question 1 A” to mark answers">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
-                            Speak Answers
-                        </button>
-                    </div>
                 </div>
 
                 <!-- Instruction Panel -->
@@ -910,8 +1542,31 @@
             </form>
             </div>
 
-            <!-- Modal Footer -->
+            <!-- Footer. Desktop (≥769px): the floating action bar — question
+                 actions on the left, Cancel / Publish on the right. Phones and
+                 small tablets keep their own action bar; there the question
+                 actions are hidden here. -->
             <div class="create-exam-card-footer">
+                <div class="ce-dock-actions">
+                    <button type="button" class="ghost-cta" onclick="examManager.openImportModal()" style="--cta-color: var(--primary-color);" title="Bulk Import">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Bulk Import
+                    </button>
+                    <button type="button" class="ghost-cta" id="add-question-btn" onclick="examManager.openAddQuestionModal()" style="--cta-color: var(--primary-color);" title="Add Question">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                        Add Question
+                    </button>
+                    <button type="button" class="ghost-cta" id="answer-key-btn" onclick="examManager.openAnswerKeyModal()" style="--cta-color: var(--primary-color);" title="Answer Key">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+                        Answer Key
+                    </button>
+                    <!-- Voice Entry module: shown by QuestionVoice.init() -->
+                    <button type="button" class="ghost-cta" id="voice-mark-btn" hidden aria-pressed="false" onclick="QuestionVoice.toggle()" style="--cta-color: var(--primary-color);" title="Say “question 1 A” to mark answers">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+                        Speak Answers
+                    </button>
+                </div>
+                <span class="ce-dock-sep" aria-hidden="true"></span>
                 <button type="button" class="btn btn-outline btn-pill" onclick="window.location.href='teacher-dashboard.html'">Cancel</button>
                 <button type="button" class="btn btn-primary btn-pill" id="publish-exam-btn" onclick="document.getElementById('create-exam-form').requestSubmit()">Publish Exam</button>
             </div>
@@ -975,8 +1630,28 @@
     </nav>
 
     <!-- Bulk Import Modal -->
-    <div id="import-modal" class="modal modal-sheet-mobile">
+    <div id="import-modal" class="modal modal-sheet-mobile ce-page">
         <div class="modal-content" style="max-width: 760px; width: 94%; margin: 3% auto; display: flex; flex-direction: column; max-height: 90vh;">
+            <!-- Laptop (≥769px): full-screen page with this settings panel;
+                 createExamLayout.js moves the tagged pieces in here. Phones
+                 keep the pop-up. Back = the old close button. -->
+            <aside class="ce-settings ce-page-aside" aria-label="Import settings">
+                <div class="ce-settings-head">
+                    <button type="button" class="ce-back" onclick="examManager.closeImportModal()" title="Back to the exam" aria-label="Back to the exam">
+                        <svg class="app-back-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                    </button>
+                </div>
+                <div class="ce-settings-body">
+                    <div class="ce-section-label">Import settings</div>
+                    <div class="ce-field ce-inline">
+                        <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span>
+                        <div class="ce-slot" data-slot="import-points"></div>
+                    </div>
+                    <p class="ce-panel-hint">You'll confirm the marks for each question type before anything is imported.</p>
+                    <div class="ce-section-label">Format guide</div>
+                    <div class="ce-slot ce-guide-slot" data-slot="import-guide"></div>
+                </div>
+            </aside>
             <div class="modal-header">
                 <h3>Bulk Import Questions</h3>
                 <span class="close-btn" onclick="examManager.closeImportModal()">&times;</span>
@@ -984,9 +1659,9 @@
             <div class="modal-body" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0;">
 
                 <!-- Collapsible instructions -->
-                <details id="import-instructions-panel">
+                <details id="import-instructions-panel" data-ce-field="import-guide">
                     <summary style="cursor: pointer; user-select: none; font-size: 0.88rem; color: var(--primary-color); font-weight: 600; padding: 4px 0; list-style: none; display: flex; align-items: center; gap: 6px;">
-                        <span class="import-toggle-icon" style="display: inline-block; transition: transform .2s; font-size: 0.75rem;">▶</span>
+                        <span class="import-toggle-icon app-collapse" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
                         Instructions &amp; Format Guide
                     </summary>
                     <div style="margin-top: 8px; font-size: 0.85rem; color: var(--light-text); padding: 10px 12px; background: var(--inner-bg); border-radius: 6px;">
@@ -1000,8 +1675,8 @@
                 </details>
 
                 <!-- Points per question (always visible) -->
-                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <label for="import-points" style="font-weight: 600; margin: 0; white-space: nowrap; font-size: 0.9rem;">Points per Question (Objective):</label>
+                <div class="form-group" data-ce-field="import-points" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0;">
+                    <label for="import-points" style="font-weight: 600; margin: 0; white-space: nowrap; font-size: 0.9rem;">Points per Question<span class="ce-phone-only"> (Objective):</span></label>
                     <input type="number" id="import-points" class="form-control" value="0.5" min="0" step="0.5" style="width: 90px; margin: 0;">
                 </div>
 
@@ -1153,8 +1828,27 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
     </template>
 
     <!-- ========== ADD / EDIT QUESTION MODAL ========== -->
-    <div id="add-question-modal" class="modal modal-sheet-mobile">
+    <div id="add-question-modal" class="modal modal-sheet-mobile ce-page">
         <div class="modal-content" style="max-width: 760px; width: 94%; margin: 3% auto; display: flex; flex-direction: column; max-height: 90vh;">
+            <!-- Laptop (≥769px): full-screen page with this settings panel;
+                 createExamLayout.js moves the tagged pieces in here. Phones
+                 keep the pop-up. Back = the old close button. -->
+            <aside class="ce-settings ce-page-aside" aria-label="Question settings">
+                <div class="ce-settings-head">
+                    <button type="button" class="ce-back" onclick="examManager.closeAddQuestionModal()" title="Back to the exam" aria-label="Back to the exam">
+                        <svg class="app-back-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                    </button>
+                </div>
+                <div class="ce-settings-body">
+                    <div class="ce-section-label">Question type</div>
+                    <div class="ce-slot ce-type-slot" data-slot="q-type"></div>
+                    <div class="ce-section-label">Scoring</div>
+                    <div class="ce-field ce-inline">
+                        <span class="ce-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span>
+                        <div class="ce-slot" data-slot="q-points"></div>
+                    </div>
+                </div>
+            </aside>
             <div class="modal-header">
                 <h3 id="add-question-modal-title">Add Question</h3>
                 <span class="close-btn" onclick="examManager.closeAddQuestionModal()">&times;</span>
@@ -1162,7 +1856,7 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
             <div class="modal-body" style="flex: 1; overflow-y: auto; padding: var(--spacing-md);">
                 <!-- Row 2: Question Type + Add Media (same row, space-between) -->
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: var(--spacing-md);">
-                    <div style="flex: 1;">
+                    <div style="flex: 1;" data-ce-field="q-type">
                         <label style="font-size: 0.8rem; font-weight: 700; color: var(--light-text); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 8px;">Question Type</label>
                         <div class="question-type-selector" id="modal-type-selector">
                             <button type="button" class="type-btn active" data-type="mcq">Multiple Choice</button>
@@ -1204,8 +1898,8 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
                 </div>
 
                 <!-- Points -->
-                <div class="form-group" style="margin-bottom: 0;">
-                    <label style="font-size: 0.8rem; font-weight: 700; color: var(--light-text); text-transform: uppercase; letter-spacing: 0.05em;">Points</label>
+                <div class="form-group" style="margin-bottom: 0;" data-ce-field="q-points">
+                    <label for="modal-points" style="font-size: 0.8rem; font-weight: 700; color: var(--light-text); text-transform: uppercase; letter-spacing: 0.05em;">Points</label>
                     <input type="number" id="modal-points" class="form-control" value="0.5" min="0" step="0.5" style="width: 100px;">
                 </div>
             </div>
@@ -1337,6 +2031,10 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
                 'General Knowledge'
             ]
         };
+        // A→Z, so a teacher looking for ICT knows where to scroll.
+        Object.keys(subjectsByLevel).forEach((level) => {
+            subjectsByLevel[level].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+        });
 
         const classesByLevel = {
             secondary: [
@@ -1548,6 +2246,7 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
     </script>
     <script src="../modules/cbt/js/bulkImportParser.js"></script>
     <script src="../modules/cbt/js/examManager.js"></script>
+    <script src="../modules/cbt/js/createExamLayout.js"></script>
     <script src="../js/voiceInput.js"></script>
     <script src="../modules/cbt/js/examVoice.js"></script>
     <script>

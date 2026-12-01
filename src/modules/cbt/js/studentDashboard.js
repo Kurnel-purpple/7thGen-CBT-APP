@@ -133,7 +133,7 @@ const studentDashboard = {
                 el = document.createElement('div');
                 el.id = 'connection-status';
                 el.style.position = 'fixed';
-                el.style.top = '10px';
+                el.style.top = '72px'; // just under the top bar, clear of its buttons
                 el.style.right = '120px';
                 el.style.zIndex = '2000';
                 el.style.padding = '5px 10px';
@@ -141,6 +141,9 @@ const studentDashboard = {
                 el.style.fontSize = '0.8rem';
                 el.style.fontWeight = 'bold';
                 el.style.transition = 'opacity 0.3s ease';
+                // Information only: once faded it must not swallow taps on
+                // the top-bar buttons underneath it.
+                el.style.pointerEvents = 'none';
                 document.body.appendChild(el);
             }
 

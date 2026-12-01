@@ -242,11 +242,9 @@ export async function mountNotificationBell({ role = null } = {}) {
     const resolvedRole = role || cachedRole();
     if (!resolvedRole) return; // signed out — nothing to notify about
 
-    // Absorb the teacher dashboard's messages-only bell so the page does not end
-    // up with two. Its updater guards every element lookup with `if (el)`, so
-    // removing this leaves those calls as harmless no-ops.
-    const legacy = document.getElementById('messages-bell');
-    if (legacy) legacy.remove();
+    // The teacher dashboard's #messages-bell used to be a second bell and was
+    // removed here. It is now a chat-bubble "Chat with Admin" button (the
+    // admin dashboard has the same), so it stays beside this bell.
 
     const wrap = document.createElement('div');
     wrap.className = 'topbar-bell-wrap';

@@ -572,6 +572,7 @@ const examManager = {
 
             const proctoringRadio = document.getElementById('exam-proctoring-' + (exam.proctoring || 'off'));
             if (proctoringRadio) proctoringRadio.checked = true;
+            if (window.CreateExamLayout) window.CreateExamLayout.sync(); // redraw the desktop switches
 
             // Theory section instructions
             const theoryInstructionsInput = document.getElementById('exam-theory-instructions');
@@ -815,6 +816,7 @@ const examManager = {
             const control = document.getElementById(id);
             if (control) control.checked = snapshot.radios[id];
         });
+        if (window.CreateExamLayout) window.CreateExamLayout.sync(); // redraw the desktop switches
 
         // The cascading dropdowns repopulate asynchronously, so subject and
         // class are re-applied once they exist — same trick applyDraft uses.
@@ -885,6 +887,7 @@ const examManager = {
                 group.insertAdjacentElement('afterend', note);
             }
         }
+        if (window.CreateExamLayout) window.CreateExamLayout.sync(); // redraw the desktop switches
     },
 
     applyDraft: (draft) => {
@@ -959,6 +962,7 @@ const examManager = {
 
         const draftProctoring = document.getElementById('exam-proctoring-' + (draft.proctoring || 'off'));
         if (draftProctoring) draftProctoring.checked = true;
+        if (window.CreateExamLayout) window.CreateExamLayout.sync(); // redraw the desktop switches
 
         // These questions came out of the Question Bank, so pushing them back
         // in would only re-save what is already there.
@@ -1909,6 +1913,83 @@ const examManager = {
 
     // ========== BULK IMPORT ==========
 
+    /**
+     * "Confirm marks" step of Bulk Import. Shows how many questions are about
+     * to be imported and the marks each will get, with a box to change them
+     * (one for objective, one for theory when there is any).
+     * Resolves { objective, theory } or null if cancelled.
+     */
+    _confirmImportMarks: ({ objectiveCount, theoryCount, objectiveMarks, theoryMarks }) => new Promise((resolve) => {
+        const fmt = (n) => String(Math.round(n * 100) / 100);
+        const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+        const total = objectiveCount + theoryCount;
+        const row = (key, label, count, value) => `
+            <label class="im-row" for="im-${key}">
+                <span class="im-row-text">
+                    <span class="im-row-label">${label}</span>
+                    <span class="im-row-sub">${plural(count, 'question')}</span>
+                </span>
+                <span class="im-row-input">
+                    <input type="number" id="im-${key}" inputmode="decimal" min="0.5" max="100" step="0.5" value="${fmt(value)}">
+                    <span class="im-unit">marks each</span>
+                </span>
+            </label>`;
+
+        const overlay = document.createElement('div');
+        overlay.className = 'im-overlay';
+        overlay.innerHTML = `
+            <div class="im-card" role="dialog" aria-modal="true" aria-labelledby="im-title">
+                <h3 id="im-title">Confirm marks</h3>
+                <p class="im-lead">You're importing ${plural(total, 'question')}. Each one gets the marks below — change them now so you don't publish with the wrong marks.</p>
+                ${objectiveCount ? row('objective', 'Objective questions', objectiveCount, objectiveMarks) : ''}
+                ${theoryCount ? row('theory', 'Theory questions', theoryCount, theoryMarks) : ''}
+                <p class="im-error" role="alert" hidden></p>
+                <div class="im-actions">
+                    <button type="button" class="btn btn-outline btn-pill" data-im="cancel">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-pill" data-im="ok">Import ${plural(total, 'question')}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+
+        const inputs = Array.from(overlay.querySelectorAll('input'));
+        const error = overlay.querySelector('.im-error');
+        const finish = (value) => {
+            document.removeEventListener('keydown', onKey, true);
+            overlay.classList.add('im-closing');
+            setTimeout(() => overlay.remove(), 200);
+            resolve(value);
+        };
+        const read = (key, fallback) => {
+            const el = overlay.querySelector(`#im-${key}`);
+            if (!el) return { ok: true, value: fallback };
+            const v = parseFloat(el.value);
+            return (isFinite(v) && v > 0 && v <= 100) ? { ok: true, value: v } : { ok: false, el };
+        };
+        const submit = () => {
+            const o = read('objective', objectiveMarks);
+            const t = read('theory', theoryMarks);
+            const bad = [o, t].find(x => !x.ok);
+            if (bad) {
+                error.textContent = 'Enter marks between 0.5 and 100 for each question type.';
+                error.hidden = false;
+                bad.el.focus();
+                bad.el.select();
+                return;
+            }
+            finish({ objective: o.value, theory: t.value });
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+            else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); submit(); }
+        };
+        document.addEventListener('keydown', onKey, true);
+        overlay.querySelector('[data-im="cancel"]').addEventListener('click', () => finish(null));
+        overlay.querySelector('[data-im="ok"]').addEventListener('click', submit);
+        overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) finish(null); });
+        inputs.forEach(i => i.addEventListener('input', () => { error.hidden = true; }));
+        setTimeout(() => { if (inputs[0]) { inputs[0].focus(); inputs[0].select(); } }, 60);
+    }),
+
     processBulkImport: async () => {
         // Get text from Tiptap editor if available, otherwise fallback textarea
         let text = '';
@@ -1940,6 +2021,33 @@ const examManager = {
         const parsed = window.BulkImportParser.parse(text);
         let addedCount = 0;
 
+        // Confirm the marks before anything is added. Teachers often import
+        // and forget to set marks, then publish with the defaults — so show
+        // what each question will REALLY get (the smart rule re-prices
+        // objective questions unless the Points box was changed) and let the
+        // teacher change it here.
+        const newObjective = parsed.filter(q => q.type === 'objective' && q.options && q.options.length > 0).length;
+        const newTheory = parsed.filter(q => q.type === 'theory' && q.text.trim()).length;
+        if (newObjective + newTheory === 0) {
+            await Utils.showAlert('Import Error', 'Could not detect any valid questions.\n\nSupported formats:\n\nObjective (with options):\n1. Question text\n   (a) Option 1\n   (b) Option 2\n\n   or inline: 1. Question (a) opt1 (b) opt2\n\nTheory (no options):\n1. Question text\n   a. Sub-question\n   b. Sub-question\n      i. Detail\n      ii. Detail');
+            return;
+        }
+        const ruleObjective = examManager._defaultPointsForCount(examManager._objectiveQuestions().length + newObjective);
+        const shownObjective = importManuallyPriced ? importPoints : ruleObjective;
+        const marks = await examManager._confirmImportMarks({
+            objectiveCount: newObjective,
+            theoryCount: newTheory,
+            objectiveMarks: shownObjective,
+            theoryMarks: importPoints
+        });
+        if (!marks) return; // cancelled — the editor keeps its text
+
+        // A value the teacher set (here or in the Points box) is fixed; the
+        // untouched rule value keeps adjusting as questions are added.
+        const objectiveFixed = importManuallyPriced || marks.objective !== ruleObjective;
+        const objectivePoints = marks.objective;
+        const theoryPoints = marks.theory;
+
         parsed.forEach(q => {
             if (q.type === 'objective' && q.options && q.options.length > 0) {
                 // Convert parser options (no id/isCorrect) to app format
@@ -1955,8 +2063,8 @@ const examManager = {
                     canvasJSON: null,
                     canvasImage: null,
                     options: appOptions,
-                    points: importPoints,
-                    _manualPoints: importManuallyPriced || undefined
+                    points: objectivePoints,
+                    _manualPoints: objectiveFixed || undefined
                 });
                 addedCount++;
             } else if (q.type === 'theory' && q.text.trim()) {
@@ -1966,8 +2074,8 @@ const examManager = {
                     text: q.text,
                     canvasJSON: null,
                     canvasImage: null,
-                    points: importPoints,
-                    _manualPoints: importManuallyPriced || undefined
+                    points: theoryPoints,
+                    _manualPoints: true
                 });
                 addedCount++;
             }
@@ -1977,7 +2085,11 @@ const examManager = {
             examManager.applyDefaultPoints();
             examManager.renderQuestions();
             examManager.closeImportModal();
-            await Utils.showAlert('Success', `Successfully imported ${addedCount} questions.`);
+            const marksNote = [
+                newObjective ? `objective questions: ${objectivePoints} marks each` : '',
+                newTheory ? `theory questions: ${theoryPoints} marks each` : ''
+            ].filter(Boolean).join('\n');
+            await Utils.showAlert('Imported', `Successfully imported ${addedCount} questions.\n\n${marksNote}`);
         } else {
             await Utils.showAlert('Import Error', 'Could not detect any valid questions.\n\nSupported formats:\n\nObjective (with options):\n1. Question text\n   (a) Option 1\n   (b) Option 2\n\n   or inline: 1. Question (a) opt1 (b) opt2\n\nTheory (no options):\n1. Question text\n   a. Sub-question\n   b. Sub-question\n      i. Detail\n      ii. Detail');
         }

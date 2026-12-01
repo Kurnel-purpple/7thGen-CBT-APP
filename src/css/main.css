@@ -158,14 +158,19 @@
     background-color: rgba(255, 255, 255, 0.3);
 }
 
-/* Firefox */
-* {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
-}
+/* Firefox only. Chrome/Edge (121+) also obey scrollbar-width/-color, and
+   the moment either is set they IGNORE every ::-webkit-scrollbar rule above
+   and draw the fat square Windows bar instead. So these stay behind a
+   Firefox-only check; Chromium and Safari get the thin rounded pill above. */
+@supports (-moz-appearance: none) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+    }
 
-[data-theme="dark"] * {
-    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    [data-theme="dark"] * {
+        scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
 }
 
 /* ============================================================
@@ -3205,3 +3210,32 @@ body:has(.app-container.no-sidebar) {
     background: var(--dm-surface-2, #22263A);
     border-color: var(--border, #2E3347);
 }
+
+
+/* ============================================================
+   APP-WIDE ICONS — one back icon and one collapse icon everywhere
+   ============================================================ */
+/* Back: a slim rounded chevron-left (markup: svg.app-back-ico) */
+.app-back-ico { flex: 0 0 auto; display: inline-block; vertical-align: middle; }
+.app-back-link { display: inline-flex; align-items: center; gap: 6px; }
+.panel-back-btn .app-back-ico { margin-right: 2px; vertical-align: -3px; }
+.results-topbar .btn-back .app-back-ico { width: 16px; height: 16px; }
+
+/* Collapse: a chevron in a soft round button. Points down when closed,
+   turns to point up when the section is open (add .is-open). */
+.app-collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--light-text);
+    background: var(--inner-bg);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.app-collapse svg { width: 18px; height: 18px; transition: transform 0.22s ease; }
+.app-collapse.is-open svg { transform: rotate(180deg); }
+*:hover > .app-collapse { background: var(--primary-light); color: var(--primary-color); }
+@media (prefers-reduced-motion: reduce) { .app-collapse svg { transition: none; } }

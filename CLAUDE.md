@@ -445,7 +445,41 @@ Dark mode is a **first-class feature** — not an afterthought. It must be imple
 
 ---
 
+## 🖥️ Create Exam — Full-Screen Desktop Layout (≥769px) — CURRENT
+
+**This supersedes the "Modal Shell", "Row 1" and "Row 3" specs in both Create Exam sections below for screens ≥769px** (redesign requested 2026-12-01). Phones and small tablets (≤768px) keep the original form exactly as it was.
+
+```
+┌───────────────┬──────────────────────────────────────────────┐
+│ ← (back)      │ Create Exam                 [From Q. Bank]    │  ← top bar 64px; left part
+├───────────────┤──────────────────────────────────────────────│    off-white, right part white
+│ EXAM DETAILS  │   School Level ── Target Class ── Subject     │
+│ [ico] Term    │   General Instructions                        │
+│ [ico] Schedule│   (Theory Instructions)                       │
+│ [ico] Duration│   Questions …                                 │
+│ [ico] Pass %  │                                               │
+│ OPTIONS       │                                               │
+│ Scramble  (●) │   ┌ floating bar ───────────────────────────┐ │
+│ Save to QB(●) │   │ Import  Add Q  Answer Key  Speak │Cancel│Publish│
+│ Proctoring(●) │   └─────────────────────────────────────────┘ │
+│  [Warn|Strict]│                                               │
+└───────────────┴──────────────────────────────────────────────┘
+```
+
+- **Left settings panel**: full height, `clamp(292px, 24vw, 340px)` wide, background `var(--bg)` (one shade behind the white main area, taken from the school theme). Back arrow in its top corner replaces the close (×) button and returns to the previous page.
+- **Top bar**: white, from the panel's edge to the right; "Create Exam" title on its left.
+- **Settings**: icon + label + field. Term / Scheduled Date & Time / Duration / Passing Score are the same elements as the phone form, moved by `modules/cbt/js/createExamLayout.js`.
+- **Scramble, Save to Question Bank, Proctoring**: toggle switches (label left, switch right, `space-between`). Proctoring's switch is on/off; when on, a **Warn | Strict** segment appears (defaults to Warn). The switches drive the hidden radio inputs, which remain the stored values — never read the switches directly.
+- **Floating bottom bar**: Bulk Import, Add Question, Answer Key, Speak Answers (Voice Entry), then Cancel and Publish. Below 1180px the question actions show as icons only.
+- **Panel rows** (revised 2026-12-01): icon + label on the left, control on the right, hairline between rows. Term (124px select), Duration and Passing Score (72px inputs) are inline; only Scheduled Date & Time stacks its label on top. Labels 0.82rem, weight 500, soft dark grey; icons grey, 18px, stroke 1.75 — no icon backgrounds.
+- **Bulk Import and Add / Edit Question** open as full-screen pages in the same layout on ≥769px (`.modal.ce-page`): panel with a back arrow (returns to the exam form, same as the old close button), top bar with the title, work area, floating bar with Cancel + the main action. Import panel: Points per Question + the Format guide (always open). Question panel: Question type as a vertical list + Points. Phones keep the pop-ups.
+- **Scrollbars**: style with `::-webkit-scrollbar` only — never `scrollbar-width`/`scrollbar-color` outside the Firefox-only block in main.css (Chrome ignores the webkit rules when they're set and draws the fat Windows bar).
+
+---
+
 ## 📝 Create Exam Modal (Desktop & Tablet Only)
+
+> **Desktop (≥769px) layout is now the full-screen design above.** The rules below still apply to the steps chain, the Add Question modal and ghost CTAs; the shell/row specs apply only to the ≤768px form.
 
 The Create Exam modal follows the multi-step form aesthetic from the Web Forms reference (clean white card, stepped progress indicator at top, structured field rows). Use the existing dashboard color scheme — NOT the orange from the reference image.
 
