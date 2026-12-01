@@ -540,6 +540,10 @@ class DataService {
             };
 
             localStorage.setItem('cbt_user_meta', JSON.stringify(userObj));
+            // A fresh login starts a fresh idle clock — otherwise the timestamp
+            // left over from the last session would log a returning teacher
+            // straight back out.
+            this._touchStaffActivity(true);
 
             // V2C: Defer profile sync by 5s so dashboard load isn't competing
             setTimeout(() => this._syncProfileInBackground(record, userObj), 5000);
@@ -645,6 +649,7 @@ class DataService {
                 userObj.name = profile.full_name || userObj.name;
                 userObj.classLevel = profile.class_level ? this._canonicalClass(profile.class_level) : userObj.classLevel;
                 userObj.schoolVersion = profile.school_version || userObj.schoolVersion;
+                userObj.enrollmentStatus = profile.enrollment_status === 'non_student' ? 'non_student' : 'active';
                 localStorage.setItem('cbt_user_meta', JSON.stringify(userObj));
             }
         } catch (e) {
@@ -729,6 +734,8 @@ class DataService {
                 }
                 if (profile.school_version && profile.school_version !== cached.schoolVersion) { cached.schoolVersion = profile.school_version; changed = true; }
                 if (profile.id && profile.id !== cached.profileId) { cached.profileId = profile.id; changed = true; }
+                const enrollmentStatus = profile.enrollment_status === 'non_student' ? 'non_student' : 'active';
+                if (cached.enrollmentStatus !== enrollmentStatus) { cached.enrollmentStatus = enrollmentStatus; changed = true; }
                 if (changed) localStorage.setItem('cbt_user_meta', JSON.stringify(cached));
 
                 // CRITICAL: the server's exam rules filter by the AUTH (users)
@@ -1034,6 +1041,42 @@ class DataService {
         } catch (_) {
             // Expected for non-self updates — profile is what the app reads.
         }
+        this.invalidateSchoolStudentIndex?.();
+    }
+
+    /** Assign a student to an active class, re-enrolling them when needed. */
+    async assignStudentClass(profileRecord, toClass) {
+        if (!profileRecord?.id) throw new Error('Student profile is missing.');
+        await this.pb.collection('profiles').update(profileRecord.id, {
+            class_level: toClass,
+            enrollment_status: 'active'
+        });
+        try {
+            await this.pb.collection('users').update(profileRecord.user || profileRecord.id, { class_level: toClass });
+        } catch (_) { /* The profile is authoritative; users mirroring is best-effort. */ }
+        await this._invalidateStudentRosterCaches(profileRecord.school_version);
+        this.invalidateSchoolStudentIndex?.();
+    }
+
+    /** Mark a student as no longer enrolled without removing their account or records. */
+    async setStudentEnrollmentStatus(profileRecord, status) {
+        if (!profileRecord?.id) throw new Error('Student profile is missing.');
+        if (!['active', 'non_student'].includes(status)) throw new Error('Invalid enrollment status.');
+        await this.pb.collection('profiles').update(profileRecord.id, { enrollment_status: status });
+        await this._invalidateStudentRosterCaches(profileRecord.school_version);
+        this.invalidateSchoolStudentIndex?.();
+    }
+
+    async _invalidateStudentRosterCaches(schoolVersion) {
+        if (!window.idb?.saveDashboardCache) return;
+        const variants = [
+            { role: 'student' },
+            ...(schoolVersion ? [{ role: 'student', schoolVersion }] : []),
+            ...(schoolVersion ? [{ role: 'student', schoolVersion, includeNonStudents: true }] : [])
+        ];
+        await Promise.all(variants.map(filters =>
+            window.idb.saveDashboardCache(`users_${JSON.stringify(filters)}`, null).catch(() => {})
+        ));
     }
 
     /** Remove the configured calendar — the app reverts to the month-based rule. */
@@ -1042,6 +1085,79 @@ class DataService {
         if (window.Utils?.setTermCalendar) Utils.setTermCalendar(null);
         try { localStorage.removeItem('cbt_term_calendar'); } catch (_) { /* ignore */ }
         return saved;
+    }
+
+    // ---- Staff idle sign-out -------------------------------------------
+    //
+    // Teachers and admins are signed out after 3 days with no activity. Students
+    // have their own 4-minute watcher (activityWatcher.js); a staff limit of days
+    // cannot live in a page timer, because nobody keeps one page open for three
+    // days. The last-activity time is kept in localStorage instead, so it survives
+    // reloads, app restarts and a laptop lid closed over a weekend, and is checked
+    // on every page load, on every interaction, and periodically while a page
+    // stays open. Runs on web, Electron and Android alike since every page loads
+    // this file.
+
+    static get STAFF_ACTIVITY_KEY() { return 'cbt_staff_last_active'; }
+    static get STAFF_IDLE_LIMIT_MS() { return 3 * 24 * 60 * 60 * 1000; }
+
+    _isStaffSession() {
+        const u = this.getCurrentUser();
+        return !!(u && (u.role === 'teacher' || u.role === 'admin'));
+    }
+
+    /** Record activity now. Throttled to one write a minute unless forced. */
+    _touchStaffActivity(force) {
+        try {
+            const now = Date.now();
+            if (!force && this._lastStaffTouch && now - this._lastStaffTouch < 60 * 1000) return;
+            this._lastStaffTouch = now;
+            localStorage.setItem(DataService.STAFF_ACTIVITY_KEY, String(now));
+        } catch (_) { /* storage unavailable — the server token still expires */ }
+    }
+
+    /** True (and signs out) when a staff session has been idle past the limit. */
+    _enforceStaffIdleLimit() {
+        if (!this._isStaffSession()) return false;
+        let last = 0;
+        try { last = parseInt(localStorage.getItem(DataService.STAFF_ACTIVITY_KEY) || '0', 10) || 0; } catch (_) { last = 0; }
+        if (!last) {
+            // Signed in before this check existed: start their clock now rather
+            // than ejecting everyone on the day it ships.
+            this._touchStaffActivity(true);
+            return false;
+        }
+        if (Date.now() - last <= DataService.STAFF_IDLE_LIMIT_MS) return false;
+        if (this._staffIdleLoggingOut) return true;
+        this._staffIdleLoggingOut = true;
+        try { sessionStorage.setItem('cbt_logout_reason', 'idle'); } catch (_) { /* ignore */ }
+        this.logout().finally(() => {
+            const onSubPage = window.location.pathname.includes('/pages/');
+            window.location.replace(onSubPage ? '../index.html' : 'index.html');
+        });
+        return true;
+    }
+
+    startStaffIdleWatch() {
+        if (this._staffIdleWatchStarted || typeof document === 'undefined') return;
+        this._staffIdleWatchStarted = true;
+
+        // Check BEFORE counting any activity: the first tap after three idle days
+        // must sign out, not reset the clock.
+        if (this._enforceStaffIdleLimit()) return;
+
+        const onActivity = () => {
+            if (!this._isStaffSession()) return;
+            if (this._enforceStaffIdleLimit()) return;
+            this._touchStaffActivity(false);
+        };
+        ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(evt =>
+            document.addEventListener(evt, onActivity, { passive: true, capture: true }));
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) onActivity();
+        });
+        // A page left open (a kiosk, an Electron window) is checked every 15 min.
+        setInterval(() => this._enforceStaffIdleLimit(), 15 * 60 * 1000);
     }
 
     async logout() {
@@ -1053,6 +1169,7 @@ class DataService {
             localStorage.removeItem('cbt_user_meta');
             localStorage.removeItem('pb_auth');
             localStorage.removeItem('cbt_exam_cache');
+            localStorage.removeItem(DataService.STAFF_ACTIVITY_KEY);
             // NOTE: 'cbt_pending_submissions' is deliberately NOT cleared here.
             // It holds exam results that have not reached the server yet. On a shared
             // exam-hall machine a student logging out so the next one can log in was
@@ -1389,7 +1506,10 @@ class DataService {
             try {
                 const cached = await window.idb.getDashboardCache(cacheKey);
                 if (cached && cached.data && cached.data.length > 0) {
-                    return cached.data;
+                    const cachedUsers = cached.data;
+                    return cacheFilters.role === 'student' && !cacheFilters.includeNonStudents
+                        ? cachedUsers.filter(user => user.enrollment_status !== 'non_student')
+                        : cachedUsers;
                 }
             } catch (e) { }
         }
@@ -1433,7 +1553,11 @@ class DataService {
                 try { await window.idb.saveDashboardCache(cacheKey, uniqueUsers); } catch (e) { }
             }
 
-            return uniqueUsers;
+            const visibleUsers = cacheFilters.role === 'student' && !cacheFilters.includeNonStudents
+                ? uniqueUsers.filter(user => user.enrollment_status !== 'non_student')
+                : uniqueUsers;
+
+            return visibleUsers;
         } catch (error) {
             console.error('getUsers error:', error);
             throw error;
@@ -3111,9 +3235,9 @@ class DataService {
 
         try {
             // Fetch students
-            const students = await this.pb.collection('profiles').getFullList({
+            const students = (await this.pb.collection('profiles').getFullList({
                 filter: 'role="student"'
-            });
+            })).filter(student => student.enrollment_status !== 'non_student');
 
             // Fetch active exams
             const exams = await this.pb.collection('exams').getFullList({
@@ -3552,6 +3676,7 @@ class DataService {
 
 // Global instance
 window.dataService = new DataService();
+window.dataService.startStaffIdleWatch();
 
 // One-time migration: purge polluted IDB data from pre-V2ABC versions.
 // Summaries (questions:null) were mistakenly saved to the exams IDB store,

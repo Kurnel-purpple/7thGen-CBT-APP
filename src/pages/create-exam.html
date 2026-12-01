@@ -18,6 +18,7 @@
     <link rel="manifest" href="../manifest.json">
     <link rel="stylesheet" href="../css/main.css">
     <link rel="stylesheet" href="../css/dashboard.css">
+    <link rel="stylesheet" href="../css/voice.css">
     <!-- Tiptap editor loaded as ES module — sets window.TiptapEditor before DOMContentLoaded -->
     <script type="module" src="../modules/cbt/js/tiptapEditor.js"></script>
     <!-- Quill.js Rich Text Editor -->
@@ -553,6 +554,97 @@
             #import-modal .wp-editor-wrapper .ProseMirror { padding: 12px 8px; }
             #answer-key-modal .ak-help { display: none; }
         }
+
+        /* Voice Entry: mic row in the Answer Key modal */
+        .ak-voice[hidden] { display: none !important; }
+        .ak-voice {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px 12px;
+            padding: 10px 12px;
+            border: 1px solid var(--border-color, #E0E0E0);
+            border-radius: 12px;
+            background: var(--inner-bg, #F8F9FA);
+        }
+        .ak-voice-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 8px 18px 8px 8px;
+            border-radius: 50px;
+            border: none;
+            background: var(--primary-color, #1A73E8);
+            color: #fff;
+            font: inherit;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(26, 115, 232, 0.25);
+            transition: transform 0.12s ease, background-color 0.2s ease;
+        }
+        .ak-voice-btn:active { transform: scale(0.97); }
+        .ak-voice-btn:focus-visible { outline: 3px solid var(--primary-light, #E8F0FE); outline-offset: 2px; }
+        .ak-voice-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .ak-voice.is-listening .ak-voice-btn { background: #EA4335; box-shadow: 0 2px 10px rgba(234, 67, 53, 0.3); }
+        .ak-voice.is-listening .ak-voice-icon { animation: ak-voice-pulse 1.4s ease-in-out infinite; }
+        @keyframes ak-voice-pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); }
+            50% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ak-voice.is-listening .ak-voice-icon { animation: none; }
+        }
+        .ak-voice-progress {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--light-text, #5F6368);
+            white-space: nowrap;
+        }
+        .ak-voice-status { flex-basis: 100%; min-height: 1.2em; }
+        .ak-voice-interim {
+            font-size: 0.85rem;
+            font-style: italic;
+            color: var(--light-text, #5F6368);
+        }
+        .ak-voice-interim:empty { display: none; }
+        .ak-voice-heard {
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--light-text, #5F6368);
+        }
+        .ak-voice-heard[data-tone="ok"] { color: var(--text-color, #202124); }
+        .ak-voice-heard[data-tone="ok"] strong { color: var(--success-color, #34A853); }
+        .ak-voice-heard[data-tone="warn"] { color: #B06000; }
+        [data-theme="dark"] .ak-voice-heard[data-tone="warn"] { color: #F9AB00; }
+        .ak-voice-detail { color: var(--light-text, #5F6368); }
+
+        /* Voice Entry: speak answers straight onto the question list */
+        #voice-mark-btn[hidden], #mab-voice[hidden] { display: none !important; }
+        #voice-mark-btn[aria-pressed="true"] { --cta-color: #EA4335 !important; }
+        .mobile-action-bar #mab-voice[aria-pressed="true"] { color: #EA4335; }
+
+        /* The scroll-to-bottom button would sit under the dock */
+        body.voice-listening #scroll-action-btn { display: none !important; }
+        /* Dock + flash styles: css/voice.css. Page-specific: on phones the
+           dock sits above the mobile action bar, and the list keeps room so
+           its last card can scroll clear of the dock. */
+        @media (max-width: 768px) {
+            .voice-dock { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+            body.voice-listening #questions-container { padding-bottom: 150px; }
+            .voice-dock-actions { flex-direction: row; }
+            #voice-dock-done { display: none; }
+        }
     </style>
 </head>
 
@@ -605,7 +697,9 @@
                     <div class="schedule-cols">
                         <div class="form-group">
                             <label for="exam-scheduled-date">Scheduled Date & Time</label>
-                            <input type="datetime-local" id="exam-scheduled-date" class="form-control"
+                            <!-- data-native: the design rules keep this field's existing
+                                 picker (CLAUDE.md, Create Exam Row 1) -->
+                            <input type="datetime-local" id="exam-scheduled-date" class="form-control" data-native
                                 title="Leave empty for immediate availability">
                         </div>
                     </div>
@@ -751,6 +845,11 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
                             Answer Key
                         </button>
+                        <!-- Voice Entry module: shown by QuestionVoice.init() -->
+                        <button type="button" class="ghost-cta" id="voice-mark-btn" hidden aria-pressed="false" onclick="QuestionVoice.toggle()" style="--cta-color: var(--primary-color);" title="Say “question 1 A” to mark answers">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+                            Speak Answers
+                        </button>
                     </div>
                 </div>
 
@@ -844,6 +943,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
             <span>Key</span>
         </button>
+        <!-- Voice Entry module: shown by QuestionVoice.init() -->
+        <button type="button" class="mab-item" id="mab-voice" hidden aria-pressed="false" onclick="QuestionVoice.toggle()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+            <span>Voice</span>
+        </button>
         <button type="button" class="mab-item mab-primary" onclick="examManager.publishFromBar()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span>Publish</span>
@@ -923,7 +1027,7 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
     <div id="answer-key-modal" class="modal modal-sheet-mobile">
         <div class="modal-content" style="max-width: 560px; width: 94%; margin: 5% auto; display: flex; flex-direction: column; max-height: 85vh;">
             <div class="modal-header">
-                <h3>Paste Answer Key</h3>
+                <h3>Answer Key</h3>
                 <span class="close-btn" onclick="examManager.closeAnswerKeyModal()">&times;</span>
             </div>
             <div class="modal-body" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0;">
@@ -938,8 +1042,23 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
 3. T
 4. photosynthesis
 5. C</pre>
+                <!-- Voice Entry module: speak the key. Hidden unless the school
+                     has the module and this browser can listen. -->
+                <div id="ak-voice" class="ak-voice" hidden>
+                    <button type="button" id="ak-voice-btn" class="ak-voice-btn" aria-pressed="false" title="Speak the answers" onclick="AnswerKeyVoice.toggle()">
+                        <span class="ak-voice-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+                        </span>
+                        <span id="ak-voice-label">Speak answers</span>
+                    </button>
+                    <span id="ak-voice-progress" class="ak-voice-progress"></span>
+                    <div class="ak-voice-status" aria-live="polite">
+                        <div id="ak-voice-interim" class="ak-voice-interim"></div>
+                        <div id="ak-voice-heard" class="ak-voice-heard"></div>
+                    </div>
+                </div>
                 <textarea id="answer-key-input"
-                    placeholder="Paste your answer key here..."
+                    placeholder="Paste or type your answer key here..."
                     style="flex: 1; min-height: 220px; width: 100%; resize: vertical; padding: 12px 14px; font-size: 14px; font-family: monospace; border: 1px solid var(--border-color, #ddd); border-radius: 8px; background: var(--card-bg, #fff); color: var(--text-color, #222); box-sizing: border-box; line-height: 1.7;"></textarea>
             </div>
             <div class="modal-footer">
@@ -1429,6 +1548,15 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
     </script>
     <script src="../modules/cbt/js/bulkImportParser.js"></script>
     <script src="../modules/cbt/js/examManager.js"></script>
+    <script src="../js/voiceInput.js"></script>
+    <script src="../modules/cbt/js/examVoice.js"></script>
+    <script>
+        // Voice Entry: reveal the "Speak Answers" mic if the school has it.
+        if (window.QuestionVoice) {
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => QuestionVoice.init());
+            else QuestionVoice.init();
+        }
+    </script>
     <script>
         // Init examManager — check if DOM is already ready (scripts at end of body)
         if (document.readyState === 'loading') {

@@ -398,10 +398,39 @@
     letter-spacing: 0.05em;
     color: var(--light-text);
 }
+/* The browser's file control is hidden; its label shows this button instead.
+   Kept in the layout (not display:none) so keyboard users can still tab to
+   it — focus is drawn on the button. */
 .rc-tpl-file {
-    font-size: 0.82rem;
-    color: var(--text-color);
-    max-width: 100%;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.rc-tpl-file-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 50px;
+    border: 1.5px solid var(--primary-color);
+    color: var(--primary-color);
+    background: var(--card-bg);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+.rc-tpl-file-btn:hover { background: var(--primary-light); }
+.rc-tpl-file-btn:active { transform: scale(0.97); }
+.rc-tpl-file:focus-visible + .rc-tpl-file-btn,
+label:focus-within > .rc-tpl-file-btn {
+    outline: 3px solid var(--primary-light);
+    outline-offset: 2px;
 }
 
 .rc-form-group textarea {

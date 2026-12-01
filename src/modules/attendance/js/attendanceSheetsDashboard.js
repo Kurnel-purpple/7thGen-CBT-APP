@@ -109,19 +109,33 @@
         await refresh();
     }
 
+    async function loadSheets() {
+        var filters = {};
+        if (state.user && state.user.role !== 'admin') filters.teacherId = state.user.id;
+        state.sheets = (await window.dataService.listAttendanceSheets(filters)) || [];
+        state.sheetsLoaded = true;
+        return state.sheets;
+    }
+
     async function refresh() {
         var list = document.getElementById('sheets-list');
         if (!list) return;
         list.innerHTML = '<div class="attendance-empty"><p style="color:var(--light-text);">Loading sheets…</p></div>';
         try {
-            var filters = {};
-            if (state.user && state.user.role !== 'admin') filters.teacherId = state.user.id;
-            state.sheets = await window.dataService.listAttendanceSheets(filters);
+            await loadSheets();
             renderSheetsList();
         } catch (e) {
             console.error('[AttendanceSheets] refresh failed:', e);
             list.innerHTML = '<div class="attendance-empty"><p style="color:#e74c3c; font-weight:700;">Failed to load sheets.</p></div>';
         }
+    }
+
+    function sheetTitle(s) {
+        return s.kind === 'form' ? 'Form Register' : (s.subject || '(no subject)');
+    }
+
+    function meetingDays(s) {
+        return window.dataService.sheetMeetingDays ? window.dataService.sheetMeetingDays(s) : '';
     }
 
     // ================================================================
@@ -148,16 +162,13 @@
 
         var html = '<div class="sheet-grid">';
         state.sheets.forEach(function(s) {
-            var kindBadge = s.kind === 'form'
-                ? '<span class="sheet-badge sheet-badge-form">Form Master</span>'
-                : '<span class="sheet-badge sheet-badge-subject">Subject</span>';
             var cols = Array.isArray(s.columns) ? s.columns.length : 0;
             var firstDate = cols ? (s.columns[0].date || '—') : '—';
             var lastDate = cols ? (s.columns[cols - 1].date || '—') : '—';
             html +=
                 '<article class="sheet-card" data-sheet-id="' + escapeHtml(s.id) + '">' +
                     '<div class="sheet-card-head">' +
-                        kindBadge +
+                        '<h4 class="sheet-card-title">' + escapeHtml(sheetTitle(s)) + '</h4>' +
                         '<div class="sheet-card-actions">' +
                             '<button class="ghost-cta" data-edit-sheet="' + escapeHtml(s.id) + '" title="Edit">' +
                                 '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>' +
@@ -167,19 +178,17 @@
                             '</button>' +
                         '</div>' +
                     '</div>' +
-                    '<h4 class="sheet-card-title">' +
-                        escapeHtml(s.subject || (s.kind === 'form' ? 'Form register' : '(no subject)')) +
-                    '</h4>' +
                     '<div class="sheet-card-meta">' +
                         escapeHtml(classTextFor(s.classLevel)) +
                         (s.term ? ' · ' + escapeHtml(s.term) : '') +
                         (s.session ? ' · ' + escapeHtml(s.session) : '') +
                     '</div>' +
                     '<div class="sheet-card-meta">' +
+                        (meetingDays(s) ? '<strong class="sheet-card-days">' + escapeHtml(meetingDays(s)) + '</strong> · ' : '') +
                         cols + ' column' + (cols !== 1 ? 's' : '') +
                         (cols ? ' · ' + escapeHtml(firstDate) + ' → ' + escapeHtml(lastDate) : '') +
                     '</div>' +
-                    '<button class="sheet-card-mark-btn" data-open-sheet="' + escapeHtml(s.id) + '" title="Open marking grid">' +
+                    '<button class="sheet-card-mark-btn" data-mark-sheet="' + escapeHtml(s.id) + '" title="Mark attendance on this sheet">' +
                         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>' +
                         '<span>Mark attendance</span>' +
                     '</button>' +
@@ -195,8 +204,16 @@
         list.querySelectorAll('[data-delete-sheet]').forEach(function(btn) {
             btn.addEventListener('click', function() { deleteSheet(btn.getAttribute('data-delete-sheet')); });
         });
-        list.querySelectorAll('[data-open-sheet]').forEach(function(btn) {
-            btn.addEventListener('click', function() { openSheetGrid(btn.getAttribute('data-open-sheet')); });
+        // "Mark attendance" opens the same Present/Absent marking form as the Mark
+        // tab, with this sheet's class, sheet and date already filled in. The full
+        // day-by-day grid lives under the Register tab.
+        list.querySelectorAll('[data-mark-sheet]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var sheet = state.sheets.find(function(s) { return s.id === btn.getAttribute('data-mark-sheet'); });
+                if (sheet && window.attendanceDashboard?.openSheetForMarking) {
+                    window.attendanceDashboard.openSheetForMarking(sheet);
+                }
+            });
         });
     }
 
@@ -542,19 +559,103 @@
                        : 'var(--light-text)';
     }
 
+    // ================================================================
+    // REGISTER VIEW — the full day-by-day grid for one sheet
+    // ================================================================
+
+    var LS_REGISTER_SHEET = 'attendance.register.lastSheet';
+
+    function rememberRegisterSheet(id) {
+        try { localStorage.setItem(LS_REGISTER_SHEET, id || ''); } catch (e) { /* storage unavailable */ }
+    }
+
+    function lastRegisterSheet() {
+        try { return localStorage.getItem(LS_REGISTER_SHEET) || ''; } catch (e) { return ''; }
+    }
+
+    function registerOptionLabel(s) {
+        var days = meetingDays(s);
+        var parts = [sheetTitle(s) + (days ? ' (' + days + ')' : ''), classTextFor(s.classLevel)];
+        if (s.term) parts.push(s.term);
+        return parts.join(' · ');
+    }
+
+    /**
+     * Called whenever the Register tab is shown. Fills the sheet picker and opens
+     * the last sheet viewed (or the newest one). The grid is always re-read so
+     * marks just saved from the Mark tab appear.
+     */
+    async function showRegister() {
+        var select = document.getElementById('register-sheet-select');
+        var container = document.getElementById('sheet-grid-container');
+        if (!select || !container) return;
+
+        if (!state.sheetsLoaded) {
+            select.innerHTML = '<option value="">Loading sheets…</option>';
+            select.disabled = true;
+            try {
+                await loadSheets();
+            } catch (e) {
+                console.error('[AttendanceSheets] register sheet load failed:', e);
+                select.innerHTML = '<option value="">Failed to load sheets</option>';
+                container.innerHTML = '<div class="attendance-empty"><p style="color:#e74c3c; font-weight:700;">Failed to load sheets.</p></div>';
+                return;
+            }
+        }
+
+        if (!state.sheets.length) {
+            select.innerHTML = '<option value="">No sheets yet</option>';
+            select.disabled = true;
+            setRegisterHeading('', '');
+            setGridStatus('');
+            state.grid = null;
+            container.innerHTML =
+                '<div class="attendance-empty">' +
+                    '<p style="font-weight:700; font-size:1rem; color:var(--text-color);">No sheets yet</p>' +
+                    '<p style="font-size:0.88rem;">Create a sheet in the Sheets tab, and its register will show here.</p>' +
+                '</div>';
+            return;
+        }
+
+        var current = (state.grid && state.grid.sheet && state.grid.sheet.id) || lastRegisterSheet();
+        if (!state.sheets.some(function(s) { return s.id === current; })) current = state.sheets[0].id;
+
+        select.innerHTML = state.sheets.map(function(s) {
+            return '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(registerOptionLabel(s)) + '</option>';
+        }).join('');
+        select.disabled = false;
+        select.value = current;
+
+        await openSheetGrid(current);
+    }
+
+    function onRegisterSheetChange() {
+        var select = document.getElementById('register-sheet-select');
+        if (select && select.value) openSheetGrid(select.value);
+    }
+
+    function setRegisterHeading(title, subtitle) {
+        var titleEl = document.getElementById('sheet-grid-title');
+        var subtitleEl = document.getElementById('sheet-grid-subtitle');
+        if (titleEl) titleEl.textContent = title || '';
+        if (subtitleEl) subtitleEl.textContent = subtitle || '';
+    }
+
+    var _gridRequest = 0;
+
     async function openSheetGrid(sheetId) {
         var sheet = state.sheets.find(function(s) { return s.id === sheetId; });
         if (!sheet) { await Utils.showAlert('Sheet Not Found', 'That attendance sheet no longer exists. Refresh the list and try again.'); return; }
 
-        var listWrap = document.getElementById('sheets-list-wrap');
-        var gridWrap = document.getElementById('sheet-grid-wrap');
         var titleEl = document.getElementById('sheet-grid-title');
         var subtitleEl = document.getElementById('sheet-grid-subtitle');
         var container = document.getElementById('sheet-grid-container');
-        if (!listWrap || !gridWrap || !container) return;
+        if (!container) return;
 
-        listWrap.style.display = 'none';
-        gridWrap.style.display = 'flex';
+        closeStatusPicker();
+        rememberRegisterSheet(sheet.id);
+        // Switching sheets quickly must not let a slower, older load paint last.
+        var requestId = ++_gridRequest;
 
         titleEl.textContent = sheet.kind === 'form'
             ? (classTextFor(sheet.classLevel) + ' — Form register')
@@ -588,6 +689,7 @@
             });
 
             var results = await Promise.all([ds.getSheetRoster(sheet, markedIds), progressPromise]);
+            if (requestId !== _gridRequest) return;
             var roster = results[0] || [];
             var progress = results[1] || null;
 
@@ -610,21 +712,11 @@
                           ' · ' + (sheet.columns || []).length + ' column' +
                           (((sheet.columns || []).length) !== 1 ? 's' : ''));
         } catch (e) {
+            if (requestId !== _gridRequest) return;
             console.error('[AttendanceSheets] load grid failed:', e);
             container.innerHTML = '<div class="attendance-empty"><p style="color:#e74c3c; font-weight:700;">Failed to load sheet.</p></div>';
             setGridStatus('Error', 'error');
         }
-    }
-
-    function closeGrid() {
-        closeStatusPicker();
-        var listWrap = document.getElementById('sheets-list-wrap');
-        var gridWrap = document.getElementById('sheet-grid-wrap');
-        if (gridWrap) gridWrap.style.display = 'none';
-        if (listWrap) listWrap.style.display = 'flex';
-        state.grid = null;
-        // Refresh list in case marks changed anything visible (counts etc.)
-        refresh();
     }
 
     var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1071,7 +1163,8 @@
         openBuilder: openBuilder,
         closeBuilder: closeBuilder,
         openSheetGrid: openSheetGrid,
-        closeGrid: closeGrid
+        showRegister: showRegister,
+        onRegisterSheetChange: onRegisterSheetChange
     };
 
     if (document.readyState !== 'loading') {

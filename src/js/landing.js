@@ -647,7 +647,9 @@
         var lastCreated = localStorage.getItem('demo_last_created');
         if (lastCreated && (Date.now() - parseInt(lastCreated, 10)) < 300000) {
             var remaining = Math.ceil((300000 - (Date.now() - parseInt(lastCreated, 10))) / 60000);
-            alert('Please wait ' + remaining + ' minute(s) before creating another demo account.');
+            var waitMsg = 'Please wait ' + remaining + ' minute' + (remaining === 1 ? '' : 's') + ' before creating another demo account.';
+            if (window.Utils && typeof Utils.showAlert === 'function') Utils.showAlert('Please wait', waitMsg);
+            else window.alert(waitMsg);
             return;
         }
 

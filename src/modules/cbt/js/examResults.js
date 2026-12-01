@@ -99,6 +99,14 @@ const examResults = {
         }, 0);
     },
 
+    // Voice Entry numbers the rows ("student 3" = the third row) — shown only
+    // while the school has the module, so the list looks unchanged otherwise.
+    showRowNumbers: false,
+
+    _rowNumberHtml(i) {
+        return examResults.showRowNumbers ? `<span class="result-row-num" aria-label="Student ${i + 1}">${i + 1}</span>` : '';
+    },
+
     _escapeHtml(str) {
         if (typeof str !== 'string') return str;
         return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -371,7 +379,7 @@ const examResults = {
                 ? examResults._fmt(examResults._getTheoryPossible(examResults.currentExam)) : '—');
         const gCaDisp = examResults.globalCaTotal !== null ? examResults._fmt(examResults.globalCaTotal) : '—';
 
-        container.innerHTML = examResults.results.map(r => {
+        container.innerHTML = examResults.results.map((r, i) => {
             const { effectivePoints, effectiveTotalPoints, percentage } = examResults._getEffectiveScore(r);
             const passScore = examResults.currentExam ? (examResults.currentExam.passScore || 50) : 50;
             const isPassed = percentage >= passScore;
@@ -384,10 +392,10 @@ const examResults = {
             const hasAnyEntry = currentManual !== '' || currentCa !== '';
 
             return `
-                <div class="result-box">
+                <div class="result-box" data-result-id="${r.id}">
                     <div class="result-box-row1">
                         <div class="result-box-identity">
-                            <span class="result-box-name">${examResults._escapeHtml(r.studentName)}</span>
+                            <span class="result-box-name">${examResults._rowNumberHtml(i)}${examResults._escapeHtml(r.studentName)}</span>
                             <span class="result-box-date">${Utils.formatDate(r.submittedAt)}</span>
                         </div>
                         <div class="result-box-row1-right">
@@ -461,7 +469,7 @@ const examResults = {
                 ? examResults._fmt(examResults._getTheoryPossible(examResults.currentExam)) : '—');
         const gCaDisp = examResults.globalCaTotal !== null ? examResults._fmt(examResults.globalCaTotal) : '—';
 
-        cardsContainer.innerHTML = examResults.results.map(r => {
+        cardsContainer.innerHTML = examResults.results.map((r, i) => {
             const { effectivePoints, effectiveTotalPoints, percentage } = examResults._getEffectiveScore(r);
             const passScore = examResults.currentExam ? (examResults.currentExam.passScore || 50) : 50;
             const isPassed = percentage >= passScore;
@@ -514,10 +522,10 @@ const examResults = {
                 `;
 
             return `
-            <div class="result-card">
+            <div class="result-card" data-result-id="${r.id}">
                 <div class="result-card-header">
                     <div class="result-card-identity">
-                        <div class="result-card-student">${examResults._escapeHtml(r.studentName)}</div>
+                        <div class="result-card-student">${examResults._rowNumberHtml(i)}${examResults._escapeHtml(r.studentName)}</div>
                         <div class="result-card-date">${Utils.formatDate(r.submittedAt)}</div>
                     </div>
                     <div class="result-card-header-actions">

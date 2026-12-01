@@ -22,7 +22,8 @@
         { id: 'broadsheet', name: 'Broadsheet', description: 'Class-wide term & session performance sheets' },
         { id: 'admissions', name: 'Admissions', description: 'Entrance/aptitude tests for prospective students — no account needed' },
         { id: 'fees', name: 'Fees', description: 'Parents upload payment receipts; admins confirm or reject them' },
-        { id: 'feed', name: 'School Feed', description: 'School-wide timeline — posts, likes, reposts, comments and saves' }
+        { id: 'feed', name: 'School Feed', description: 'School-wide timeline — posts, likes, reposts, comments and saves' },
+        { id: 'voice_entry', name: 'Voice Entry', description: 'Teachers speak answer keys and scores instead of typing them (web app, Chrome/Edge/Safari)' }
     ];
 
     const masterAdmin = {

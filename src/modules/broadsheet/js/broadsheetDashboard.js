@@ -88,7 +88,7 @@
         var session = document.getElementById('bs-session-input')?.value || '';
 
         if (!classLevel || !term) {
-            alert('Please select a class and term.');
+            bsNotify('Missing details', 'Please select a class and term.');
             return;
         }
 
@@ -279,14 +279,21 @@
     // EXPORT — Excel
     // ================================================================
 
+    // The app's own alert dialog; the browser's only if utils.js failed to load.
+    function bsNotify(title, message) {
+        if (window.Utils && typeof Utils.showAlert === 'function') return Utils.showAlert(title, message);
+        window.alert(message);
+        return Promise.resolve();
+    }
+
     function exportTermSheet() {
         var sheet = state.termSheet;
         if (!sheet || sheet.students.length === 0) {
-            alert('Compile a broadsheet first.');
+            bsNotify('Nothing to export', 'Compile a broadsheet first.');
             return;
         }
         if (typeof XLSX === 'undefined') {
-            alert('Excel export library not loaded. Please check your connection and refresh.');
+            bsNotify('Export unavailable', 'The Excel export library did not load. Please check your connection and refresh.');
             return;
         }
 

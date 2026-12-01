@@ -40,6 +40,7 @@ const studentDashboard = {
                 user.classLevel = fresh.classLevel;
                 user.schoolVersion = fresh.schoolVersion;
                 user.profileId = fresh.profileId || user.profileId;
+                if (fresh.enrollmentStatus) user.enrollmentStatus = fresh.enrollmentStatus;
                 studentDashboard.user = user;
                 // Class moved — drop any exam cache keyed to the old class so we
                 // never render stale exams for a moment before the fresh fetch.
@@ -104,9 +105,15 @@ const studentDashboard = {
         if (dFilter) dFilter.onchange = onFilterChange;
         if (mFilter) mFilter.onchange = onFilterChange;
 
+        const former = user.enrollmentStatus === 'non_student';
+        if (former) studentDashboard.applyFormerStudentMode();
+
         await studentDashboard.loadData();
         studentDashboard.setupConnectionMonitoring();
-        studentDashboard.setupRealtimeExamSync();
+        // A former student has no exams to keep in sync — and every live
+        // subscription costs the server a connection.
+        if (!former) studentDashboard.setupRealtimeExamSync();
+        if (former) studentDashboard.switchTab('completed');
 
         // Drain any offline submissions left over from a previous session. This must
         // not rely on the 'online' event — on a slow-but-alive connection the browser
@@ -365,7 +372,7 @@ const studentDashboard = {
         try {
             // Attempt to fetch from server with optimizations
             [exams, serverResults] = await Promise.all([
-                dataService.getExamSummaries({
+                studentDashboard.user.enrollmentStatus === 'non_student' ? Promise.resolve([]) : dataService.getExamSummaries({
                     status: 'active',
                     studentDashboard: true,
                     ...(userClass && { targetClass: userClass }),
@@ -702,7 +709,42 @@ const studentDashboard = {
         }
     },
 
+    /**
+     * A student whose enrollment has ended keeps this page for their past
+     * results only: the Exams tab, its filter and its bottom-nav entry go, and a
+     * short notice says why. The server enforces the same thing
+     * (pb_hooks/former_student_guard.pb.js).
+     */
+    applyFormerStudentMode: () => {
+        document.body.classList.add('former-student');
+        const hide = (el) => { if (el) el.style.display = 'none'; };
+        hide(document.querySelector('.tab-btn[data-tab="available"]'));
+        hide(document.querySelector('.exam-filter-row'));
+        document.querySelectorAll('.bottom-nav-item').forEach(b => {
+            if (b.textContent.trim().toLowerCase() === 'exams') hide(b);
+        });
+        const myExams = document.querySelector('.sidebar-nav a.sidebar-nav-item[href="student-dashboard.html"]');
+        hide(myExams);
+        const search = document.getElementById('panel-search');
+        if (search) search.placeholder = 'Search results...';
+
+        const header = document.querySelector('.panel-left-header');
+        if (header && !document.getElementById('former-student-notice')) {
+            const note = document.createElement('div');
+            note.id = 'former-student-notice';
+            note.setAttribute('role', 'status');
+            note.style.cssText = 'margin-bottom:12px; padding:10px 12px; border-radius:10px; ' +
+                'background:var(--primary-light, #E8F0FE); color:var(--text-color); font-size:0.84rem; line-height:1.45;';
+            note.innerHTML = '<strong>Your enrollment has ended.</strong> You can still view your past results here.';
+            header.insertBefore(note, header.firstChild);
+        }
+    },
+
     switchTab: (tab) => {
+        // A former student has no exams tab to return to
+        if (tab === 'available' && studentDashboard.user && studentDashboard.user.enrollmentStatus === 'non_student') {
+            tab = 'completed';
+        }
         // Map 'flagged' to internal 'resolved' section
         const sectionTab = tab === 'flagged' ? 'resolved' : tab;
 
@@ -924,7 +966,9 @@ const studentDashboard = {
         if (available.length === 0 && actionItems.length === 0 && resolvedItems.length === 0) {
             grid.innerHTML = `
                 <div class="empty-state">
-                    <p>No exams available at the moment.</p>
+                    <p>${studentDashboard.user.enrollmentStatus === 'non_student'
+                        ? 'This account is marked as no longer attending. Past exam results are still available in Results.'
+                        : 'No exams available at the moment.'}</p>
                 </div>`;
             return;
         }

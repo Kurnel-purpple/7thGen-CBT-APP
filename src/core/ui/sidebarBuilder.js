@@ -31,10 +31,13 @@ export function renderModuleNavItems(containerEl, { currentModuleId = null, role
     // function, which makes it the one place that reaches all of them without
     // editing fifteen HTML files.
     const resolvedRole = role || cachedRole();
+    const former = isFormerStudent();
     renderSidebarChrome({ role: resolvedRole, currentModuleId });
     // Topbar half of the same chrome. Mounts only where the page has a
-    // `.topbar-actions` container, and is a no-op everywhere else.
-    mountNotificationBell({ role: resolvedRole });
+    // `.topbar-actions` container, and is a no-op everywhere else. A former
+    // student has nothing left to be notified about — the bell would only
+    // point at pages they can no longer open.
+    if (!former) mountNotificationBell({ role: resolvedRole });
 
     // Exposed for classic (non-module) scripts — feesDashboard.js repaints the
     // badge after confirming or rejecting a payment, which is the only thing
@@ -54,6 +57,8 @@ export function renderModuleNavItems(containerEl, { currentModuleId = null, role
         // Feed now has a permanent home on the theme-toggle row, so listing it
         // again under "School Life" would just be the same link twice.
         if (item.moduleId === 'feed') return false;
+        // A former student keeps their results and report cards, nothing else.
+        if (former && item.moduleId !== 'report_cards') return false;
         return true;
     });
 
@@ -113,6 +118,16 @@ const DASHBOARD_BY_ROLE = {
     super_admin: 'master-admin.html'
 };
 
+/** Mirrors pageBootstrap.isFormerStudent (not imported: pageBootstrap imports this file). */
+function isFormerStudent() {
+    try {
+        const user = JSON.parse(localStorage.getItem('cbt_user_meta') || 'null');
+        return !!(user && user.role === 'student' && user.enrollmentStatus === 'non_student');
+    } catch (error) {
+        return false;
+    }
+}
+
 function cachedRole() {
     try {
         return JSON.parse(localStorage.getItem('cbt_user_meta') || '{}').role || null;
@@ -162,7 +177,7 @@ export function renderSidebarChrome({ role = null } = {}) {
         toggle.style.padding = '8px';
         row.appendChild(toggle);
 
-        if (moduleEnabled('feed')) {
+        if (moduleEnabled('feed') && !isFormerStudent()) {
             const feedLink = document.createElement('a');
             feedLink.className = 'sidebar-feed-link' + (page === 'feed.html' ? ' active' : '');
             feedLink.href = 'feed.html';

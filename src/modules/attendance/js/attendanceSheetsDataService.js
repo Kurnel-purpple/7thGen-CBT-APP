@@ -366,13 +366,16 @@
         }
         var map = {};
         try {
-            var rows = await ds.getUsers({ role: 'student' });
+            // Keep former students in this lookup so historical marks still
+            // resolve to names. Active class rosters use getClassStudents().
+            var rows = await ds.getUsers({ role: 'student', includeNonStudents: true });
             (rows || []).forEach(function(r) {
                 var id = r.user || r.id;
                 if (!id) return;
                 map[id] = {
                     name: r.full_name || r.name || r.username || '',
-                    classLevel: r.class_level || ''
+                    classLevel: r.class_level || '',
+                    nonStudent: r.enrollment_status === 'non_student'
                 };
             });
             _studentIndex = map;
@@ -410,6 +413,11 @@
             seen.add(student.id);
 
             var known = index[student.id] || {};
+            // Former students should not be pulled into a current sheet just
+            // because they remain on an old subject registration/manual list.
+            // Rows with existing marks are still included below as "marked" so
+            // historical attendance remains visible and editable.
+            if (known.nonStudent && source !== 'marked') return;
             // Prefer a live name over the one snapshotted on the registration row: a
             // student who has since been renamed should read correctly everywhere.
             var name = known.name || student.name || student.full_name || student.username || 'Unknown';
@@ -531,6 +539,165 @@
 
         out.sort(function(a, b) { return String(b.date).localeCompare(String(a.date)); });
         return out;
+    };
+
+    /**
+     * Per-student attendance totals for one class over a date range — backs the
+     * teacher History view.
+     *
+     * History used to read the legacy `attendance` collection, which nothing has
+     * written to since marking moved onto sheets, so it always reported "No
+     * attendance records found". This reads the same marks the Mark view and the
+     * Register grid write.
+     *
+     * Counting rules mirror the Register grid, so the two never disagree:
+     *   - subject sheet, past session, no mark  → absent (the grid shows "A")
+     *   - today / future session, no mark       → not counted yet
+     *   - form register                          → explicit marks only; its empty
+     *     cells are progress rings fed by subject sheets, not absences
+     *   - PH / MTB are tallied but are not school days, so they stay out of the rate
+     *
+     * @param {{classLevel: string, startDate: string, endDate: string,
+     *          subject?: string, teacherId?: string}} opts
+     *   subject: '' (every sheet), FORM_SUBJECT_KEY (form registers only), or a
+     *   subject name (subject sheets with that subject).
+     * @returns {Promise<{sessions: number, students: Array<{studentId, studentName,
+     *          present, absent, ph, mtb, attendanceRate}>}>}
+     */
+    ds.FORM_SUBJECT_KEY = '__form__';
+
+    /**
+     * The weekdays a subject sheet meets on, e.g. "Mon" or "Mon, Thu", read from
+     * its column dates. A teacher often keeps one sheet per meeting day for the
+     * same subject, and without this the sheets are indistinguishable in every
+     * list. Form registers (every school day) return ''.
+     */
+    ds.sheetMeetingDays = function(sheet) {
+        if (!sheet || sheet.kind === 'form') return '';
+        var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var seen = {};
+        (Array.isArray(sheet.columns) ? sheet.columns : []).forEach(function(c) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String((c && c.date) || ''));
+            if (m) seen[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] = true;
+        });
+        // Monday-first, the way a school week reads
+        return [1, 2, 3, 4, 5, 6, 0].filter(function(d) { return seen[d]; })
+            .map(function(d) { return names[d]; }).join(', ');
+    };
+
+    ds.getClassAttendanceSummary = async function(opts) {
+        opts = opts || {};
+        var empty = { sessions: 0, students: [] };
+        if (!opts.classLevel || !opts.startDate || !opts.endDate) return empty;
+
+        var filters = { classLevel: opts.classLevel };
+        if (opts.teacherId) filters.teacherId = opts.teacherId;
+        var sheets = (await ds.listAttendanceSheets(filters)) || [];
+
+        var subject = opts.subject || '';
+        sheets = sheets.filter(function(s) {
+            if (!subject) return true;
+            if (subject === ds.FORM_SUBJECT_KEY) return s.kind === 'form';
+            return s.kind !== 'form' && s.subject === subject;
+        });
+
+        var today = (function() {
+            var d = new Date();
+            return d.getFullYear() + '-' +
+                   String(d.getMonth() + 1).padStart(2, '0') + '-' +
+                   String(d.getDate()).padStart(2, '0');
+        })();
+
+        var byStudent = {};
+        var sessions = 0;
+
+        function rowFor(id, name) {
+            if (!byStudent[id]) {
+                byStudent[id] = { studentId: id, studentName: name || 'Unknown',
+                                  present: 0, absent: 0, ph: 0, mtb: 0 };
+            }
+            return byStudent[id];
+        }
+
+        function tally(r, status) {
+            if (status === 'present') r.present++;
+            else if (status === 'absent') r.absent++;
+            else if (status === 'ph') r.ph++;
+            else if (status === 'mtb') r.mtb++;
+        }
+
+        var perSheet = await Promise.all(sheets.map(async function(sheet) {
+            var marks = await ds.getSheetMarks(sheet.id).catch(function() { return []; });
+            var markedIds = [];
+            var seenIds = {};
+            (marks || []).forEach(function(m) {
+                if (m && m.studentId && !seenIds[m.studentId]) {
+                    seenIds[m.studentId] = true;
+                    markedIds.push(m.studentId);
+                }
+            });
+            var roster = await ds.getSheetRoster(sheet, markedIds).catch(function() { return []; });
+            return { sheet: sheet, marks: marks || [], roster: roster || [] };
+        }));
+
+        perSheet.forEach(function(entry) {
+            var sheet = entry.sheet;
+            var isForm = sheet.kind === 'form';
+            var marksByKey = {};
+            var activeCols = {};
+            entry.marks.forEach(function(m) {
+                if (!m || !m.studentId || !m.columnKey || !m.status) return;
+                marksByKey[m.studentId + '|' + m.columnKey] = m;
+                activeCols[m.columnKey] = true;
+            });
+
+            var cols = (Array.isArray(sheet.columns) ? sheet.columns : []).filter(function(c) {
+                return c && c.date && c.date >= opts.startDate && c.date <= opts.endDate;
+            });
+
+            cols.forEach(function(col) {
+                var isPast = col.date < today;
+                // A session that has not happened and has no marks yet is not
+                // part of anyone's record.
+                if (!isPast && !activeCols[col.key]) return;
+                if (isForm && !activeCols[col.key]) return;
+                sessions++;
+
+                entry.roster.forEach(function(student) {
+                    var mark = marksByKey[student.id + '|' + col.key];
+                    if (mark) {
+                        tally(rowFor(student.id, student.name), mark.status);
+                    } else if (isPast && !isForm) {
+                        rowFor(student.id, student.name).absent++;
+                    }
+                });
+            });
+        });
+
+        // Records from before sheets existed. Only meaningful with no subject
+        // filter (they carry no subject). Failure here must not hide sheet data.
+        if (!subject && typeof ds.getAttendanceStats === 'function') {
+            try {
+                var legacy = await ds.getAttendanceStats(opts.classLevel, opts.startDate, opts.endDate);
+                sessions += legacy.totalDays || 0;
+                (legacy.students || []).forEach(function(s) {
+                    var r = rowFor(s.studentId, s.studentName);
+                    r.present += (s.present || 0) + (s.late || 0);
+                    r.absent += s.absent || 0;
+                });
+            } catch (e) {
+                console.warn('[AttendanceSheets] legacy history read skipped:', e);
+            }
+        }
+
+        var students = Object.keys(byStudent).map(function(id) {
+            var r = byStudent[id];
+            var held = r.present + r.absent;
+            r.attendanceRate = held > 0 ? Math.round((r.present / held) * 100) : null;
+            return r;
+        }).sort(function(a, b) { return String(a.studentName).localeCompare(String(b.studentName)); });
+
+        return { sessions: sessions, students: students };
     };
 
     ds.addStudentToSheetRoster = async function(sheetId, studentId) {

@@ -786,7 +786,8 @@
                 if (state.lastSession !== Utils.getCurrentSession()) return; // only for the current session
 
                 const map = state.promotedStudents;
-                const newClass = map[user.id] || map[user.user] || null;
+                const entry = map[user.id] || map[user.user] || null;
+                const newClass = typeof entry === 'string' ? entry : (entry?.toClass || null);
                 if (!newClass) return;
 
                 const dismissKey = 'promo_banner_dismissed_' + state.lastSession;

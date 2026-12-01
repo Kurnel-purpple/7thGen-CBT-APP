@@ -1804,10 +1804,11 @@
             color: var(--primary-color) !important;
         }
 
-        /* Promote / Term Dates pages: desktop shows the inline footer + Back
-           button; mobile puts those actions in the contextual bottom nav. */
+        /* Promotion actions stay in the page footer on every screen size;
+           term dates use their contextual bottom navigation on mobile. */
         @media (max-width: 768px) {
-            .promote-footer, .term-dates-footer { display: none; }
+            .term-dates-footer { display: none; }
+            .promote-footer { display: flex !important; flex-wrap: wrap; }
             .promote-desktop-back, .term-dates-desktop-back { display: none; }
             #promote-section, #term-dates-section { padding-bottom: 24px; }
             .term-dates-desc-extra { display: none; }
@@ -1963,6 +1964,7 @@
                     <button class="dropdown-item" onclick="openChangePasswordModal()" style="color:#fff; padding:10px 16px; font-size:0.85rem;">Change Password</button>
                     <div style="height:1px; background:rgba(255,255,255,0.1); margin:4px 0;"></div>
                     <button class="dropdown-item" onclick="openResetUserPasswordModal(); toggleSidebarProfileDropdown();" style="color:#F9AB00; padding:10px 16px; font-size:0.85rem;">Reset User Password</button>
+                    <button class="dropdown-item" onclick="openReplaceTeacherModal(); toggleSidebarProfileDropdown();" style="color:#fff; padding:10px 16px; font-size:0.85rem;">Replace Teacher</button>
                     <button class="dropdown-item" onclick="generateJoinCode(); toggleSidebarProfileDropdown();" style="color:#fff; padding:10px 16px; font-size:0.85rem;">Registration Code</button>
                     <div style="height:1px; background:rgba(255,255,255,0.1); margin:4px 0;"></div>
                     <button class="dropdown-item" onclick="handleLogout()" style="color:#e74c3c; padding:10px 16px; font-size:0.85rem;">Logout</button>
@@ -2020,6 +2022,10 @@
                             <button class="dropdown-item" onclick="openResetUserPasswordModal()" style="color: #F9AB00;">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 010-7.778zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
                                 <span>Reset User Password</span>
+                            </button>
+                            <button class="dropdown-item" onclick="openReplaceTeacherModal()">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+                                <span>Replace Teacher</span>
                             </button>
                             <button class="dropdown-item" onclick="generateJoinCode()">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h6"/></svg>
@@ -2197,6 +2203,7 @@
                                 </p>
                             </div>
                             <div class="promote-controls" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                <button type="button" class="btn" onclick="openAssignClassPanel()" style="padding:7px 12px; font-size:0.82rem; border:1px solid var(--primary-color); color:var(--primary-color); background:transparent;">Assign Class</button>
                                 <button class="btn exams-back-btn promote-desktop-back" onclick="closePromotePage()" style="padding:7px 16px; font-size:0.82rem;">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="15 18 9 12 15 6"/></svg>
                                     Back
@@ -2207,6 +2214,28 @@
                                 </select>
                             </div>
                         </div>
+                        <div id="assign-class-panel" style="display:none; margin-top:14px; padding:16px; border:1px solid var(--border-color); border-radius:12px; background:var(--card-bg);">
+                            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                                <div>
+                                    <h3 style="margin:0; color:var(--text-color);">Assign Class</h3>
+                                    <p style="margin:5px 0 0; font-size:0.82rem; color:var(--light-text);">Students in <strong id="assign-class-school-label"></strong>. Select students by their current class, then choose the class to assign.</p>
+                                </div>
+                                <button type="button" class="btn" onclick="closeAssignClassPanel()" style="padding:7px 12px; font-size:0.82rem;">Back to Promotion</button>
+                            </div>
+                            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px;">
+                                <input id="assign-class-search" type="search" class="form-control" placeholder="Search student names…" oninput="renderAssignClassRoster()" style="flex:1; min-width:180px; padding:9px 12px; font-size:0.85rem;">
+                                <select id="assign-class-target" class="form-control" onchange="updateAssignClassControls()" style="min-width:180px; padding:9px 12px; font-size:0.85rem;">
+                                    <option value="">Choose class to assign</option>
+                                </select>
+                                <button id="assign-class-submit" type="button" class="btn btn-primary" onclick="assignSelectedStudentsClass()" disabled>Assign to Class</button>
+                            </div>
+                            <div id="assign-class-roster" style="margin-top:12px;"><p style="color:var(--light-text);">Loading students…</p></div>
+                            <div id="assign-class-progress-wrap" style="display:none; margin-top:12px;" role="status" aria-live="polite">
+                                <div id="assign-class-progress-label" style="font-size:0.82rem; color:var(--light-text); margin-bottom:5px;"></div>
+                                <progress id="assign-class-progress" max="100" value="0" style="width:100%; height:8px; accent-color:var(--primary-color);"></progress>
+                            </div>
+                            <div id="assign-class-status" role="status" style="font-size:0.84rem; margin-top:10px; color:var(--light-text);"></div>
+                        </div>
                         <div id="promote-class-groups" style="margin-top:16px;">
                             <p style="color:var(--light-text);">Loading students…</p>
                         </div>
@@ -2214,6 +2243,11 @@
                         <!-- Desktop footer (mobile uses the Promote item in the bottom nav) -->
                         <div class="promote-footer" style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:18px; padding-top:16px; border-top:1px solid var(--border-color);">
                             <span id="promote-progress" style="font-size:0.85rem; color:var(--light-text);"></span>
+                            <div id="reverse-promotions-progress" role="status" aria-live="polite" style="display:none; flex:1; min-width:180px; font-size:0.8rem; color:var(--light-text);">
+                                <div id="reverse-promotions-progress-label" style="margin-bottom:4px;">Preparing reversals…</div>
+                                <progress id="reverse-promotions-progress-bar" max="100" value="0" style="display:block; width:100%; height:8px; accent-color:var(--accent-color);"></progress>
+                            </div>
+                            <button id="promote-reverse-selected-btn" type="button" class="btn" onclick="reverseSelectedPromoteRoster()" style="border:1px solid var(--accent-color); color:var(--accent-color); background:transparent;">Reverse Recent Promotions</button>
                             <button id="promote-confirm-btn" class="btn btn-primary" onclick="confirmPromoteStudents()">Promote Selected</button>
                         </div>
                 </div>
@@ -2892,6 +2926,87 @@
             </div>
         </div>
     </div>
+
+    <!-- Replace Teacher Modal — hands a departed teacher's account to their
+         replacement: same account (exams, results, sheets, classes), new name,
+         login and password. -->
+    <div id="replace-teacher-modal" class="modal" style="display: none; z-index: 4000;">
+        <div class="modal-content"
+            style="max-width: 460px; margin: 8vh auto; width: 92%; padding: 0; overflow: hidden; border-radius: 12px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+            <div class="modal-header"
+                style="background: var(--card-bg); color: var(--text-color); padding: 20px; margin-bottom: 0; border: none; border-bottom: 1px solid var(--border-color);">
+                <h3 style="margin: 0; color: var(--text-color);">Replace Teacher</h3>
+                <span class="close-btn" onclick="closeReplaceTeacherModal()"
+                    style="color: var(--light-text); opacity: 0.8; font-size: 1.5rem;">&times;</span>
+            </div>
+
+            <!-- Step 1: find the outgoing teacher -->
+            <div id="replace-step-1" style="padding: 24px; background: var(--card-bg);">
+                <p style="font-size: 0.9rem; color: var(--light-text); margin: 0 0 18px;">
+                    Find the teacher who is leaving. Their account — exams, results, attendance sheets and classes — will be handed to the new teacher.
+                </p>
+                <div class="control-group" style="margin-bottom: 16px;">
+                    <label for="replace-search" style="font-size: 0.85rem; color: var(--light-text); display: block; margin-bottom: 8px;">Outgoing teacher</label>
+                    <input type="text" id="replace-search" class="form-control" placeholder="Name, Teacher ID or email"
+                        style="width: 100%; border-radius: 8px;" onkeydown="if(event.key==='Enter'){findTeacherToReplace();}">
+                </div>
+                <div id="replace-search-error" class="replace-msg replace-msg-error" style="display:none;"></div>
+                <div id="replace-picker" style="display:none; margin-bottom: 15px; max-height: 260px; overflow-y: auto;"></div>
+                <div style="display: flex; gap: 12px; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                    <button class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--light-text);"
+                        onclick="closeReplaceTeacherModal()">Cancel</button>
+                    <button id="replace-find-btn" class="btn btn-primary" onclick="findTeacherToReplace()">Find Teacher</button>
+                </div>
+            </div>
+
+            <!-- Step 2: the incoming teacher's details -->
+            <div id="replace-step-2" style="padding: 24px; background: var(--card-bg); display: none; max-height: 72vh; overflow-y: auto;">
+                <div style="padding: 12px 14px; border-radius: 10px; background: var(--inner-bg); margin-bottom: 18px; font-size: 0.88rem; color: var(--text-color);">
+                    Replacing <strong id="replace-old-name"></strong>
+                    <div id="replace-old-meta" style="font-size: 0.78rem; color: var(--light-text); margin-top: 2px;"></div>
+                </div>
+                <div class="control-group" style="margin-bottom: 14px;">
+                    <label for="replace-full-name" style="font-size: 0.85rem; color: var(--light-text); display: block; margin-bottom: 8px;">New teacher's full name</label>
+                    <input type="text" id="replace-full-name" class="form-control" autocomplete="off" placeholder="e.g. Ngozi Adeyemi" style="width: 100%; border-radius: 8px;">
+                </div>
+                <div class="control-group" style="margin-bottom: 14px;">
+                    <label for="replace-login-id" style="font-size: 0.85rem; color: var(--light-text); display: block; margin-bottom: 8px;">Login ID</label>
+                    <input type="text" id="replace-login-id" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false"
+                        placeholder="Teacher ID (e.g. TCH024) or email" style="width: 100%; border-radius: 8px;">
+                    <div style="font-size: 0.78rem; color: var(--light-text); margin-top: 6px;">What the new teacher will type in the User ID box when signing in.</div>
+                </div>
+                <div class="control-group" style="margin-bottom: 14px;">
+                    <label for="replace-password" style="font-size: 0.85rem; color: var(--light-text); display: block; margin-bottom: 8px;">New password</label>
+                    <div style="position: relative;">
+                        <input type="password" id="replace-password" class="form-control" autocomplete="new-password" placeholder="At least 8 characters" style="width: 100%; border-radius: 8px;">
+                        <button type="button" onclick="togglePasswordVisibility('replace-password', this)" aria-label="Show password"
+                            style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 5px; opacity: 0.6;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="control-group" style="margin-bottom: 14px;">
+                    <label for="replace-password-confirm" style="font-size: 0.85rem; color: var(--light-text); display: block; margin-bottom: 8px;">Confirm password</label>
+                    <input type="password" id="replace-password-confirm" class="form-control" autocomplete="new-password" placeholder="Repeat the password" style="width: 100%; border-radius: 8px;">
+                </div>
+                <p style="font-size: 0.8rem; color: var(--light-text); margin: 0 0 14px;">
+                    The outgoing teacher is signed out everywhere and their old login stops working.
+                </p>
+                <div id="replace-error" class="replace-msg replace-msg-error" style="display:none;"></div>
+                <div id="replace-success" class="replace-msg replace-msg-success" style="display:none;"></div>
+                <div style="display: flex; gap: 12px; justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--border-color);">
+                    <button class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--light-text);"
+                        onclick="closeReplaceTeacherModal()">Close</button>
+                    <button id="replace-apply-btn" class="btn btn-primary" onclick="applyReplaceTeacher()">Replace Teacher</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <style>
+        .replace-msg { font-size: 0.85rem; padding: 10px; border-radius: 6px; margin-bottom: 15px; }
+        .replace-msg-error { color: #EA4335; background: rgba(234,67,53,0.1); border: 1px solid #EA4335; }
+        .replace-msg-success { color: #34A853; background: rgba(52,168,83,0.1); border: 1px solid #34A853; }
+    </style>
 
     <!-- Reset User Password Modal -->
     <div id="reset-user-password-modal" class="modal" style="display: none; z-index: 4000;">
@@ -5368,8 +5483,8 @@
             const studentId = document.getElementById('ext-student-select').value;
             const minutes = parseInt(document.getElementById('ext-minutes').value);
 
-            if (!studentId) { alert('Please select a student or "All Students"'); return; }
-            if (isNaN(minutes) || minutes <= 0) { alert('Please enter a valid number of minutes'); return; }
+            if (!studentId) { await Utils.showAlert('Choose a student', 'Please select a student or "All Students".'); return; }
+            if (isNaN(minutes) || minutes <= 0) { await Utils.showAlert('Invalid time', 'Please enter a valid number of minutes.'); return; }
 
             try {
                 const exam = await dataService.getExamById(currentExamExtensionsId);
@@ -5402,7 +5517,7 @@
 
         window.removeExtension = async function(studentId) {
             if (!currentExamExtensionsId) return;
-            if (!confirm('Remove this extension?')) return;
+            if (!(await Utils.showConfirm('Remove extension', 'Remove this extension?'))) return;
 
             try {
                 const exam = await dataService.getExamById(currentExamExtensionsId);
@@ -5432,7 +5547,7 @@
          */
         window.grantRetake = async function(studentId) {
             if (!currentExamExtensionsId) return;
-            if (!confirm('Let this student back into the exam?\n\nTheir existing answers are kept and the timer resumes with the time that was left when the exam was auto-submitted.')) return;
+            if (!(await Utils.showConfirm('Let student back in', 'Let this student back into the exam?\n\nTheir existing answers are kept and the timer resumes with the time that was left when the exam was auto-submitted.'))) return;
 
             try {
                 const reopened = await dataService.reopenResultForExtension(currentExamExtensionsId, studentId);
@@ -6677,6 +6792,216 @@
             header.title = (willOpen ? 'Close ' : 'Open ') + cls;
         };
 
+        // Assign Class is intentionally separate from promotion history. It
+        // changes only the selected profiles' class_level values.
+        let _assignClassRoster = [];
+        let _assignClassBusy = false;
+
+        window.openAssignClassPanel = async function () {
+            const panel = document.getElementById('assign-class-panel');
+            if (!panel) return;
+            panel.style.display = 'block';
+            ['promote-class-groups', 'promote-error'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+            document.querySelector('#promote-section .promote-footer')?.style.setProperty('display', 'none');
+            document.querySelector('#promote-section .promote-controls')?.style.setProperty('display', 'none');
+            document.getElementById('promote-session-label')?.parentElement?.style.setProperty('display', 'none');
+            document.querySelector('#promote-section .promote-head-hint')?.style.setProperty('display', 'none');
+            document.getElementById('assign-class-school-label').textContent = currentVersion || 'this school';
+            document.getElementById('assign-class-search').value = '';
+            document.getElementById('assign-class-status').textContent = '';
+            document.getElementById('assign-class-progress-wrap').style.display = 'none';
+            const target = document.getElementById('assign-class-target');
+            const ladder = window.academicEntities?.PROMOTION_LADDER || [];
+            const assignmentClasses = [...ladder, window.academicEntities?.GRADUATED_CLASS || 'Graduated'];
+            target.innerHTML = '<option value="">Choose class to assign</option>' +
+                assignmentClasses.map(cls => `<option value="${escapeHtml(cls)}">${escapeHtml(cls)}</option>`).join('') +
+                '<option value="__mark_non_student__">No longer attending (Non-student)</option>';
+            setAdminPageTitle('Assign Class');
+            await loadAssignClassRoster();
+        };
+
+        window.closeAssignClassPanel = function () {
+            const panel = document.getElementById('assign-class-panel');
+            if (panel) panel.style.display = 'none';
+            ['promote-class-groups', 'promote-error'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = '';
+            });
+            document.querySelector('#promote-section .promote-footer')?.style.setProperty('display', '');
+            document.querySelector('#promote-section .promote-controls')?.style.setProperty('display', 'flex');
+            document.getElementById('promote-session-label')?.parentElement?.style.setProperty('display', '');
+            document.querySelector('#promote-section .promote-head-hint')?.style.setProperty('display', '');
+            setAdminPageTitle('Promote Students');
+            if (window.setAdminBottomNavContext) setAdminBottomNavContext('promote');
+        };
+
+        async function loadAssignClassRoster() {
+            const rosterEl = document.getElementById('assign-class-roster');
+            rosterEl.innerHTML = '<p style="color:var(--light-text);">Loading this school\'s students…</p>';
+            try {
+                const students = await dataService.getUsers({ role: 'student', schoolVersion: currentVersion, includeNonStudents: true, forceRefresh: true });
+                _assignClassRoster = students.map(profile => ({ profile, currentClass: profile.class_level || '', checked: false }));
+                renderAssignClassRoster();
+            } catch (error) {
+                console.error('Loading students for class assignment failed:', error);
+                rosterEl.innerHTML = '<p style="color:var(--accent-color);">Could not load this school\'s students. Check your connection and try again.</p>';
+            }
+        }
+
+        window.renderAssignClassRoster = function () {
+            const rosterEl = document.getElementById('assign-class-roster');
+            if (!rosterEl) return;
+            const query = (document.getElementById('assign-class-search')?.value || '').trim().toLowerCase();
+            const ladder = window.academicEntities?.PROMOTION_LADDER || [];
+            const visible = _assignClassRoster.map((row, index) => ({ row, index })).filter(({ row }) => {
+                const p = row.profile;
+                const haystack = `${p.full_name || ''} ${p.username || ''} ${p.admission_number || ''}`.toLowerCase();
+                return !query || haystack.includes(query);
+            });
+            const groups = new Map();
+            visible.forEach(item => {
+                const key = item.row.profile.enrollment_status === 'non_student' ? '__non_students__' : (item.row.currentClass || '');
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            });
+            const classOrder = cls => {
+                if (cls === '__non_students__') return ladder.length + 3;
+                if (!cls) return ladder.length + 2;
+                const found = ladder.findIndex(c => c.toLowerCase() === cls.toLowerCase());
+                if (found >= 0) return found;
+                if (cls.toLowerCase() === String(window.academicEntities?.GRADUATED_CLASS || 'Graduated').toLowerCase()) return ladder.length;
+                return ladder.length + 1;
+            };
+            const orderedClasses = [...groups.keys()].sort((a, b) => classOrder(a) - classOrder(b) || a.localeCompare(b));
+            if (!visible.length) {
+                rosterEl.innerHTML = _assignClassRoster.length
+                    ? '<p style="color:var(--light-text);">No students match your search.</p>'
+                    : '<p style="color:var(--light-text);">No students were found in this school.</p>';
+                updateAssignClassControls();
+                return;
+            }
+            let rosterHTML = orderedClasses.map(cls => {
+                const rows = groups.get(cls).sort((a, b) => String(a.row.profile.full_name || '').localeCompare(String(b.row.profile.full_name || '')));
+                const checkedCount = rows.filter(({ row }) => row.checked).length;
+                const groupChecked = rows.length > 0 && checkedCount === rows.length;
+                const groupIndeterminate = checkedCount > 0 && checkedCount < rows.length;
+                const name = cls === '__non_students__' ? 'Non-students — no longer attending' : (cls || 'No class assigned');
+                return `<section style="margin:10px 0; border:1px solid var(--border-color); border-radius:10px; overflow:hidden;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 13px; background:var(--inner-bg);">
+                        <strong>${escapeHtml(name)} <span style="font-weight:400; color:var(--light-text);">(${rows.length})</span></strong>
+                        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--light-text); font-size:.82rem;">
+                            <input type="checkbox" data-assign-group="${escapeHtml(cls)}" ${groupChecked ? 'checked' : ''} ${groupIndeterminate ? 'data-indeterminate="true"' : ''}> Select group
+                        </label>
+                    </div>
+                    <div style="padding:7px 13px; display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:2px 14px;">
+                        ${rows.map(({ row, index }) => `<label style="display:flex; align-items:center; gap:8px; padding:5px 0; cursor:pointer;">
+                            <input type="checkbox" data-assign-index="${index}" ${row.checked ? 'checked' : ''}>
+                            <span>${escapeHtml(row.profile.full_name || row.profile.username || 'Unnamed student')}${cls === '__non_students__' && row.currentClass ? ` <small style="color:var(--light-text);">(previously ${escapeHtml(row.currentClass)})</small>` : ''}</span>
+                        </label>`).join('')}
+                    </div>
+                </section>`;
+            }).join('');
+            if (!query && !groups.has('__non_students__')) {
+                rosterHTML += `<section style="margin:10px 0; border:1px solid var(--border-color); border-radius:10px; overflow:hidden;">
+                    <div style="padding:10px 13px; background:var(--inner-bg);"><strong>Non-students — no longer attending <span style="font-weight:400; color:var(--light-text);">(0)</span></strong></div>
+                    <p style="padding:0 13px; color:var(--light-text); font-size:.84rem;">Students you mark as no longer attending will appear here. Their accounts and past results are kept.</p>
+                </section>`;
+            }
+            rosterEl.innerHTML = rosterHTML;
+            rosterEl.querySelectorAll('[data-indeterminate="true"]').forEach(cb => { cb.indeterminate = true; });
+            rosterEl.querySelectorAll('[data-assign-index]').forEach(cb => cb.addEventListener('change', () => {
+                const row = _assignClassRoster[Number(cb.dataset.assignIndex)];
+                if (row) row.checked = cb.checked;
+                renderAssignClassRoster();
+            }));
+            rosterEl.querySelectorAll('[data-assign-group]').forEach(cb => cb.addEventListener('change', () => {
+                const cls = cb.dataset.assignGroup;
+                (groups.get(cls) || []).forEach(({ row }) => { row.checked = cb.checked; });
+                renderAssignClassRoster();
+            }));
+            updateAssignClassControls();
+        };
+
+        function updateAssignClassControls() {
+            const selectedCount = _assignClassRoster.filter(row => row.checked).length;
+            const target = document.getElementById('assign-class-target')?.value || '';
+            const markingNonStudent = target === '__mark_non_student__';
+            const button = document.getElementById('assign-class-submit');
+            if (button) {
+                button.disabled = _assignClassBusy || !selectedCount || !target;
+                button.textContent = _assignClassBusy ? (markingNonStudent ? 'Updating…' : 'Assigning…') :
+                    (markingNonStudent ? `Mark Non-students${selectedCount ? ` (${selectedCount})` : ''}` : `Assign to Class${selectedCount ? ` (${selectedCount})` : ''}`);
+            }
+        }
+
+        window.assignSelectedStudentsClass = async function () {
+            if (_assignClassBusy) return;
+            const selected = _assignClassRoster.filter(row => row.checked);
+            const target = document.getElementById('assign-class-target').value;
+            const allowed = [...(window.academicEntities?.PROMOTION_LADDER || []), window.academicEntities?.GRADUATED_CLASS || 'Graduated', '__mark_non_student__'];
+            const markingNonStudent = target === '__mark_non_student__';
+            const status = document.getElementById('assign-class-status');
+            if (!selected.length || !allowed.includes(target)) return;
+            const confirmation = markingNonStudent
+                ? `Mark ${selected.length} selected student${selected.length === 1 ? '' : 's'} as no longer attending? Their accounts and past results will be kept, and they will be removed from active class rosters.`
+                : `Assign ${selected.length} selected student${selected.length === 1 ? '' : 's'} to ${target}? Students marked as non-students will become active again.`;
+            const confirmed = await Utils.showConfirm(markingNonStudent ? 'Mark Non-students' : 'Assign Class', confirmation);
+            if (!confirmed) return;
+
+            _assignClassBusy = true;
+            status.textContent = '';
+            const progressWrap = document.getElementById('assign-class-progress-wrap');
+            const progress = document.getElementById('assign-class-progress');
+            const progressLabel = document.getElementById('assign-class-progress-label');
+            progressWrap.style.display = 'block';
+            progress.value = 0;
+            let done = 0;
+            const failures = [];
+            const batchSize = 5;
+            try {
+                for (let start = 0; start < selected.length; start += batchSize) {
+                    const batch = selected.slice(start, start + batchSize);
+                    const results = await Promise.allSettled(batch.map(({ profile }) => markingNonStudent
+                        ? dataService.setStudentEnrollmentStatus(profile, 'non_student')
+                        : dataService.assignStudentClass(profile, target)));
+                    results.forEach((result, offset) => {
+                        if (result.status === 'fulfilled') {
+                            if (markingNonStudent) batch[offset].profile.enrollment_status = 'non_student';
+                            else {
+                                batch[offset].currentClass = target;
+                                batch[offset].profile.enrollment_status = 'active';
+                            }
+                            batch[offset].checked = false;
+                            done++;
+                        } else {
+                            failures.push(batch[offset]);
+                            console.error('Class assignment failed:', result.reason);
+                        }
+                    });
+                    const finished = Math.min(start + batch.length, selected.length);
+                    progress.value = Math.round((finished / selected.length) * 100);
+                    progressLabel.textContent = `${finished} of ${selected.length} processed`;
+                }
+                const actionDescription = markingNonStudent ? 'marked as non-students' : `assigned to ${target}`;
+                status.textContent = failures.length
+                    ? `${done} student${done === 1 ? '' : 's'} ${actionDescription}; ${failures.length} could not be updated. Failed students remain selected so you can retry.`
+                    : `${done} student${done === 1 ? '' : 's'} ${actionDescription}.`;
+                failures.forEach(row => { row.checked = true; });
+                renderAssignClassRoster();
+                if (typeof loadDashboardData === 'function') await loadDashboardData();
+            } catch (error) {
+                console.error('Class assignment stopped unexpectedly:', error);
+                status.textContent = `Assignment stopped after ${done} successful update${done === 1 ? '' : 's'}. Review the selected students and retry if needed.`;
+                renderAssignClassRoster();
+            } finally {
+                _assignClassBusy = false;
+                updateAssignClassControls();
+            }
+        };
+
         // Open the Promote Students page (its own admin section)
         window.openPromotePage = async function () {
             ['teachers-section', 'students-section', 'exams-list-section', 'term-dates-section'].forEach(id => {
@@ -6720,6 +7045,12 @@
                 // Scope to the admin's loaded school (like every other admin list)
                 // so demo accounts and other schools' students aren't swept in.
                 const students = await dataService.getUsers({ role: 'student', schoolVersion: currentVersion, forceRefresh: true });
+                const promotionState = await dataService.getPromotionState();
+                const recentCutoff = Date.now() - 48 * 60 * 60 * 1000;
+                const recentPromotionIds = new Set(normalizePromotionRecords(promotionState).filter(record => {
+                    const changedAt = Date.parse(record.promotedAt || '');
+                    return Number.isFinite(changedAt) && changedAt <= Date.now() && changedAt >= recentCutoff;
+                }).flatMap(record => [record.userId, record.profileId]).filter(Boolean));
                 _promoteRoster = [];
                 _promoteSkipped = 0;
                 _promoteSkippedBreakdown = {};
@@ -6728,8 +7059,14 @@
                     const from = p.class_level || '';
                     const to = ae.getNextClass(from);
                     if (!to) {
+                        if (String(from).replace(/\s+/g, '').toUpperCase() === String(ae.GRADUATED_CLASS).replace(/\s+/g, '').toUpperCase()) {
+                            if (recentPromotionIds.has(p.id) || recentPromotionIds.has(p.user || p.id)) {
+                                _promoteRoster.push({ profile: p, from, to: null, checked: false, reverseOnly: true });
+                            }
+                            return;
+                        }
                         _promoteSkipped++;
-                        const key = from ? (from === window.academicEntities.GRADUATED_CLASS ? 'already graduated' : ('class "' + from + '"')) : 'no class set';
+                        const key = from ? ('class "' + from + '"') : 'no class set';
                         _promoteSkippedBreakdown[key] = (_promoteSkippedBreakdown[key] || 0) + 1;
                         return;
                     }
@@ -6743,12 +7080,27 @@
             }
         }
 
+        function normalizePromotionRecords(state) {
+            const ladder = window.academicEntities?.PROMOTION_LADDER || [];
+            return Object.entries(state?.promotedStudents || {}).flatMap(([key, value]) => {
+                if (value && typeof value === 'object' && value.userId && value.profileId && value.toClass) return [{ ...value, promotedAt: value.promotedAt || state?.promotedAt || null }];
+                // Earlier app versions saved userId -> destinationClass. The promotion ladder
+                // uniquely identifies the previous class, including SS3 -> Graduated.
+                if (typeof value !== 'string') return [];
+                const valueKey = String(value).replace(/\s+/g, '').toUpperCase();
+                const graduatedKey = String(window.academicEntities?.GRADUATED_CLASS || 'Graduated').replace(/\s+/g, '').toUpperCase();
+                const index = valueKey === graduatedKey ? ladder.length : ladder.findIndex(c => String(c).replace(/\s+/g, '').toUpperCase() === valueKey);
+                if (index <= 0) return [];
+                return [{ userId: key, profileId: key, fromClass: ladder[index - 1], toClass: value, promotedAt: state?.promotedAt || null }];
+            });
+        }
+
         function populatePromoteClassFilter() {
             const sel = document.getElementById('promote-class-filter');
             if (!sel) return;
             const ladder = window.academicEntities.PROMOTION_LADDER;
             const classes = [...new Set(_promoteRoster.map(r => r.from))].filter(Boolean)
-                .sort((a, b) => ladder.indexOf(a) - ladder.indexOf(b));
+                .sort((a, b) => (ladder.indexOf(a) < 0 ? ladder.length : ladder.indexOf(a)) - (ladder.indexOf(b) < 0 ? ladder.length : ladder.indexOf(b)));
             sel.innerHTML = '<option value="">All Classes</option>' +
                 classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
         }
@@ -6770,7 +7122,7 @@
             });
 
             let html = '';
-            ae.PROMOTION_LADDER.forEach(cls => {
+            [...ae.PROMOTION_LADDER, ae.GRADUATED_CLASS].forEach(cls => {
                 const idxs = byClass[cls];
                 if (!idxs || !idxs.length) return;
                 idxs.sort((a, b) => String(_promoteRoster[a].profile.full_name || '').localeCompare(String(_promoteRoster[b].profile.full_name || '')));
@@ -6782,7 +7134,7 @@
                         style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; cursor:pointer;">
                         <span style="display:inline-flex; align-items:center; gap:8px; min-width:0;">
                             <svg class="promote-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="15" height="15" style="flex-shrink:0; color:var(--light-text); transition:transform 0.2s;${open ? ' transform:rotate(90deg);' : ''}"><polyline points="9 18 15 12 9 6"/></svg>
-                            <strong style="font-size:0.9rem; color:var(--text-color);">${escapeHtml(cls)} &rarr; ${escapeHtml(to)} <span style="color:var(--light-text); font-weight:400;">(${idxs.length})</span></strong>
+                            <strong style="font-size:0.9rem; color:var(--text-color);">${cls === ae.GRADUATED_CLASS ? 'Graduated — reverse only' : `${escapeHtml(cls)} &rarr; ${escapeHtml(to)}`} <span style="color:var(--light-text); font-weight:400;">(${idxs.length})</span></strong>
                         </span>
                         <label onclick="event.stopPropagation();" style="font-size:0.78rem; color:var(--light-text); display:inline-flex; align-items:center; gap:6px; cursor:pointer; flex-shrink:0;">
                             <input type="checkbox" ${allChecked ? 'checked' : ''} data-promote-group="${escapeHtml(cls)}"> All
@@ -6826,7 +7178,7 @@
         };
 
         window.confirmPromoteStudents = async function () {
-            const selected = _promoteRoster.filter(r => r.checked);
+            const selected = _promoteRoster.filter(r => r.checked && !r.reverseOnly);
             const errorEl = document.getElementById('promote-error');
             const progressEl = document.getElementById('promote-progress');
             // Desktop uses the footer button (text); mobile uses the bottom-nav
@@ -6866,7 +7218,7 @@
                         done++;
                         const it = chunk[j];
                         const uid = it.profile.user || it.profile.id;
-                        if (uid) promotedMap[uid] = it.to;
+                        if (uid) promotedMap[uid] = { userId: uid, profileId: it.profile.id, fromClass: it.from, toClass: it.to, promotedAt: new Date().toISOString() };
                     } else {
                         failed++;
                         console.error('Promotion failed:', r.reason);
@@ -6879,11 +7231,14 @@
             try {
                 const state = (await dataService.getPromotionState()) || {};
                 // Merge with earlier promotions in the same session (e.g. a retry run)
-                const prevPromoted = (state.lastSession === session && state.promotedStudents) ? state.promotedStudents : {};
+                const prevPromoted = (state.lastSession === session && state.promotedStudents)
+                    ? Object.fromEntries(normalizePromotionRecords(state).map(record => [record.userId, record]))
+                    : {};
                 state.promotedStudents = Object.assign({}, prevPromoted, promotedMap);
                 state.lastSession = session;
                 state.promotedAt = new Date().toISOString();
                 state.promotedCount = done;
+                state.schoolVersion = currentVersion;
                 await dataService.savePromotionState(state);
             } catch (e) {
                 console.warn('Could not record promotion state:', e);
@@ -6904,6 +7259,95 @@
                 await Utils.showAlert('Promotion Complete', `Promoted ${done} student${done !== 1 ? 's' : ''} for the ${session} session.`);
                 if (typeof loadDashboardData === 'function') loadDashboardData();
             }
+        };
+
+        // Reverse recorded promotion changes only when they occurred within
+        // the last 48 hours and the student still has the recorded class.
+        window.reverseSelectedPromoteRoster = async function () {
+            const errorEl = document.getElementById('promote-error');
+            const progressEl = document.getElementById('promote-progress');
+            const btn = document.getElementById('promote-reverse-selected-btn');
+            const loader = document.getElementById('reverse-promotions-progress');
+            const loaderLabel = document.getElementById('reverse-promotions-progress-label');
+            const loaderBar = document.getElementById('reverse-promotions-progress-bar');
+            errorEl.style.display = 'none';
+            const normalize = value => String(value || '').replace(/\s+/g, '').toUpperCase();
+            const previousClass = {
+                'GRADE5&6': 'Grade 4', JSS1: 'Grade 5&6', JSS2: 'JSS1', JSS3: 'JSS2',
+                SS1: 'JSS3', SS2: 'SS1', SS3: 'SS2', GRADUATED: 'SS3'
+            };
+            let state = null;
+            let candidates = [];
+            loader.style.display = 'block';
+            loaderBar.removeAttribute('value');
+            loaderLabel.textContent = 'Checking promotion history…';
+            btn.disabled = true;
+            try {
+                state = await dataService.getPromotionState();
+                if (!state || (state.schoolVersion && state.schoolVersion !== currentVersion)) throw new Error('No promotion history is available for this school.');
+                const classFilter = document.getElementById('promote-class-filter')?.value || '';
+                const search = (document.getElementById('topbar-search')?.value || '').trim().toLowerCase();
+                const selectedIds = new Set(_promoteRoster.filter(row => row.checked
+                    && (!classFilter || normalize(row.from) === normalize(classFilter))
+                    && (!search || String(row.profile.full_name || '').toLowerCase().includes(search)))
+                    .flatMap(row => [row.profile.id, row.profile.user].filter(Boolean)));
+                if (!selectedIds.size) throw new Error('Select the students you want to reverse using the class and student checkboxes.');
+                const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+                const recent = normalizePromotionRecords(state).filter(record => {
+                    const changedAt = Date.parse(record.promotedAt || '');
+                    return Number.isFinite(changedAt) && changedAt <= Date.now() && changedAt >= cutoff;
+                });
+                if (!recent.length) throw new Error('There are no recorded promotions from the last 48 hours to reverse.');
+
+                loaderLabel.textContent = 'Loading current student classes…';
+                const students = await dataService.getUsers({ role: 'student', schoolVersion: currentVersion, forceRefresh: true });
+                const byId = new Map();
+                students.forEach(profile => { byId.set(profile.id, profile); byId.set(profile.user || profile.id, profile); });
+                candidates = recent.flatMap(record => {
+                    const profile = byId.get(record.profileId) || byId.get(record.userId);
+                    const currentClass = normalize(profile?.class_level);
+                    const targetClass = previousClass[currentClass];
+                    if (!profile || !targetClass || currentClass !== normalize(record.toClass)
+                        || (!selectedIds.has(profile.id) && !selectedIds.has(profile.user))) return [];
+                    return [{ record, profile, targetClass }];
+                });
+                if (!candidates.length) throw new Error('None of the selected students have a matching promotion recorded within the last 48 hours.');
+                if (!(await Utils.showConfirm('Reverse Recent Promotions', `Move ${candidates.length} student${candidates.length === 1 ? '' : 's'} back to the previous class? Only changes recorded within the last 48 hours will be considered.`))) {
+                    loader.style.display = 'none';
+                    return;
+                }
+
+                loaderBar.value = 0;
+                let restored = 0, failed = 0;
+                const failedRecords = {};
+                for (let i = 0; i < candidates.length; i++) {
+                    const candidate = candidates[i];
+                    loaderLabel.textContent = `Reversing ${i + 1} of ${candidates.length}: ${candidate.profile.full_name || 'student'}…`;
+                    try {
+                        await dataService.promoteStudentClass(candidate.profile, candidate.targetClass);
+                        restored++;
+                    } catch (e) {
+                        failed++;
+                        const key = candidate.record.userId || candidate.profile.user || candidate.profile.id;
+                        failedRecords[key] = candidate.record;
+                        console.error('Recent promotion reversal failed:', e);
+                    }
+                    loaderBar.value = Math.round(((i + 1) / candidates.length) * 100);
+                }
+
+                state.promotedStudents = failedRecords;
+                state.promotedCount = Object.keys(failedRecords).length;
+                await dataService.savePromotionState(state);
+                loaderLabel.textContent = `Complete: ${restored} reversed${failed ? `, ${failed} failed` : ''}.`;
+                progressEl.textContent = `Reversed ${restored} of ${candidates.length}; ${failed} failed.`;
+                await loadPromoteStudents();
+                progressEl.textContent = `Reversed ${restored} of ${candidates.length}; ${failed} failed.`;
+            } catch (e) {
+                errorEl.textContent = e?.message || 'Could not reverse recent promotions. Please retry.';
+                errorEl.style.display = 'block';
+                loaderLabel.textContent = 'Reversal could not be completed.';
+                loaderBar.value = 0;
+            } finally { btn.disabled = false; }
         };
 
         // Check for a pending session promotion shortly after load (auth
@@ -8020,6 +8464,123 @@
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Set Password';
+            }
+        };
+
+        // ---------------- Replace Teacher ----------------
+        var replaceTargetUserId = null;
+
+        function replaceMsg(id, text) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = text || '';
+            el.style.display = text ? 'block' : 'none';
+        }
+
+        window.openReplaceTeacherModal = function () {
+            replaceTargetUserId = null;
+            ['replace-search', 'replace-full-name', 'replace-login-id', 'replace-password', 'replace-password-confirm']
+                .forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+            replaceMsg('replace-search-error', '');
+            replaceMsg('replace-error', '');
+            replaceMsg('replace-success', '');
+            var picker = document.getElementById('replace-picker');
+            if (picker) { picker.style.display = 'none'; picker.innerHTML = ''; }
+            document.getElementById('replace-step-1').style.display = 'block';
+            document.getElementById('replace-step-2').style.display = 'none';
+            document.getElementById('replace-apply-btn').style.display = '';
+            document.getElementById('replace-teacher-modal').style.display = 'flex';
+            setTimeout(function () { var s = document.getElementById('replace-search'); if (s) s.focus(); }, 50);
+        };
+
+        window.closeReplaceTeacherModal = function () {
+            document.getElementById('replace-teacher-modal').style.display = 'none';
+            replaceTargetUserId = null;
+        };
+
+        function chooseTeacherToReplace(u) {
+            replaceTargetUserId = u.id;
+            document.getElementById('replace-old-name').textContent = u.full_name || u.username || 'this teacher';
+            var login = u.email ? String(u.email).replace(/@school\.cbt$/i, '') : (u.username || '');
+            document.getElementById('replace-old-meta').textContent = login ? 'Currently signs in as ' + login : '';
+            document.getElementById('replace-step-1').style.display = 'none';
+            document.getElementById('replace-step-2').style.display = 'block';
+            setTimeout(function () { var n = document.getElementById('replace-full-name'); if (n) n.focus(); }, 50);
+        }
+
+        window.findTeacherToReplace = async function () {
+            var query = document.getElementById('replace-search').value.trim();
+            var btn = document.getElementById('replace-find-btn');
+            var picker = document.getElementById('replace-picker');
+            replaceMsg('replace-search-error', '');
+            if (!query) { replaceMsg('replace-search-error', "Enter the teacher's name, Teacher ID or email."); return; }
+
+            btn.disabled = true;
+            btn.textContent = 'Searching...';
+            try {
+                var resp = await dataService.pb.send('/api/cbt/admin/find-users', { method: 'POST', body: { query: query } });
+                var teachers = ((resp && resp.candidates) || []).filter(function (u) { return u.role === 'teacher'; });
+                if (!teachers.length) {
+                    throw new Error('No teacher matched "' + query + '". Try their full name or the ID they sign in with.');
+                }
+                if (teachers.length === 1) { chooseTeacherToReplace(teachers[0]); return; }
+
+                picker.innerHTML = '<div style="font-size:0.82rem; color:var(--light-text); margin-bottom:8px;">Several teachers match. Pick the one who is leaving:</div>' +
+                    teachers.map(function (u, i) {
+                        var login = u.email ? String(u.email).replace(/@school\.cbt$/i, '') : (u.username || '');
+                        return '<button type="button" class="reset-candidate" data-idx="' + i + '"' +
+                            ' style="display:block; width:100%; text-align:left; background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:10px 12px; margin-bottom:6px; cursor:pointer;">' +
+                            '<div style="font-weight:600; color:var(--text-color); font-size:0.9rem;">' + escapeHtml(u.full_name || u.username || 'Unnamed') + '</div>' +
+                            '<div style="font-size:0.78rem; color:var(--light-text); margin-top:2px;">' + escapeHtml(login) + '</div>' +
+                            '</button>';
+                    }).join('');
+                picker.style.display = 'block';
+                picker.querySelectorAll('[data-idx]').forEach(function (b) {
+                    b.addEventListener('click', function () { chooseTeacherToReplace(teachers[+b.getAttribute('data-idx')]); });
+                });
+            } catch (err) {
+                replaceMsg('replace-search-error', err.message || 'Search failed. Please try again.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Find Teacher';
+            }
+        };
+
+        window.applyReplaceTeacher = async function () {
+            var fullName = document.getElementById('replace-full-name').value.trim();
+            var loginId = document.getElementById('replace-login-id').value.trim();
+            var pass = document.getElementById('replace-password').value;
+            var confirmPass = document.getElementById('replace-password-confirm').value;
+            var btn = document.getElementById('replace-apply-btn');
+            replaceMsg('replace-error', '');
+            replaceMsg('replace-success', '');
+
+            if (!replaceTargetUserId) { replaceMsg('replace-error', 'Pick the outgoing teacher first.'); return; }
+            if (fullName.length < 2) { replaceMsg('replace-error', "Enter the new teacher's full name."); return; }
+            if (loginId.length < 3) { replaceMsg('replace-error', 'The login ID must be at least 3 characters.'); return; }
+            if (pass.length < 8) { replaceMsg('replace-error', 'Password must be at least 8 characters.'); return; }
+            if (pass !== confirmPass) { replaceMsg('replace-error', 'Passwords do not match.'); return; }
+
+            var oldName = document.getElementById('replace-old-name').textContent;
+            if (!(await Utils.showConfirm('Replace ' + oldName + '?',
+                fullName + ' will take over this account and everything in it. ' + oldName +
+                ' will be signed out and their old login will stop working. This cannot be undone from here.'))) return;
+
+            btn.disabled = true;
+            btn.textContent = 'Replacing...';
+            try {
+                var resp = await dataService.pb.send('/api/cbt/admin/replace-user', {
+                    method: 'POST',
+                    body: { userId: replaceTargetUserId, fullName: fullName, loginId: loginId, newPassword: pass }
+                });
+                replaceMsg('replace-success', fullName + ' can now sign in with "' + ((resp && resp.loginId) || loginId) +
+                    '" and the password you set. ' + oldName + ' has been signed out.');
+                btn.style.display = 'none';
+            } catch (err) {
+                replaceMsg('replace-error', (err && err.message) || 'Could not replace the teacher. Please try again.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Replace Teacher';
             }
         };
 

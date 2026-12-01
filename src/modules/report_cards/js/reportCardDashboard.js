@@ -925,14 +925,14 @@
     }
 
     async function deleteCard(id) {
-        if (!confirm('Delete this report card?')) return;
+        if (!(await askConfirm('Delete report card', 'Delete this report card? This can\'t be undone.'))) return;
         try {
             await window.dataService.deleteReportCard(id);
             state.selectedCardIds.delete(id);
             await loadReviewCards();
         } catch (err) {
             console.error('[ReportCards] delete failed:', err);
-            alert('Delete failed.');
+            notify('Delete failed', 'The report card could not be deleted. Please try again.');
         }
     }
 
@@ -1060,10 +1060,11 @@
                 // reviewer can check them in place before publishing.
                 renderDetailDocument(card);
             }
-            alert('Remarks saved.');
+            if (window.Utils && typeof Utils.showToast === 'function') Utils.showToast('Remarks saved', 'success');
+            else notify('Saved', 'Remarks saved.');
         } catch (err) {
             console.error('[ReportCards] save remarks failed:', err);
-            alert('Failed to save remarks.');
+            notify('Save failed', 'The remarks could not be saved. Please try again.');
         }
     }
 
@@ -2021,7 +2022,7 @@
         if (deleteSelBtn) deleteSelBtn.addEventListener('click', async function() {
             var ids = Array.from(state.selectedCardIds);
             if (ids.length === 0) return;
-            if (!confirm('Delete ' + ids.length + ' report card' + (ids.length !== 1 ? 's' : '') + '?')) return;
+            if (!(await askConfirm('Delete report cards', 'Delete ' + ids.length + ' report card' + (ids.length !== 1 ? 's' : '') + '? This can\'t be undone.'))) return;
             for (var i = 0; i < ids.length; i++) {
                 try { await window.dataService.deleteReportCard(ids[i]); } catch (e) { /* logged in service */ }
             }

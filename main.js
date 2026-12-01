@@ -2,6 +2,14 @@ require('dotenv').config();
 const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, dialog, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
+// Keep `npm start` / `npm run dev` isolated from the installed app's
+// single-instance lock, cache, and local data so developers can test source
+// changes while the packaged app is still open.
+if (!app.isPackaged) {
+    const devUserDataPath = path.join(app.getPath('appData'), 'Gen7 CBT Exam Dev');
+    fs.mkdirSync(devUserDataPath, { recursive: true });
+    app.setPath('userData', devUserDataPath);
+}
 const { autoUpdater } = require('electron-updater');
 
 let mainWindow;

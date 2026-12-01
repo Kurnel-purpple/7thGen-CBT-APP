@@ -8,6 +8,18 @@ const auth = {
         if (loginForm) {
             loginForm.addEventListener('submit', auth.handleLogin);
         }
+
+        // Explain an automatic sign-out instead of leaving the user to guess.
+        try {
+            if (sessionStorage.getItem('cbt_logout_reason') === 'idle') {
+                sessionStorage.removeItem('cbt_logout_reason');
+                const errorDiv = document.getElementById('login-error');
+                if (errorDiv) {
+                    errorDiv.textContent = 'You were signed out after 3 days without activity. Please sign in again.';
+                    errorDiv.style.display = 'block';
+                }
+            }
+        } catch (_) { /* storage unavailable */ }
     },
 
     handleLogin: async (e) => {

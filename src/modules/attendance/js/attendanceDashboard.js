@@ -59,7 +59,8 @@
     // ---------- DOM refs (resolved once on init) ----------
     let $classSelect, $sheetSelect, $dateSelect, $studentList, $actionBar, $loadingState, $markView, $historyView;
     let $statPresent, $statAbsent, $statPh, $statMtb, $statUnmarked;
-    let $historyClassSelect, $historyStartDate, $historyEndDate, $historyContent;
+    let $historyClassSelect, $historySubjectSelect, $historyStartDate, $historyEndDate, $historyContent;
+    let $registerView;
 
     function _cacheDom() {
         $classSelect = document.getElementById('class-select');
@@ -76,6 +77,8 @@
         $statMtb = document.getElementById('stat-mtb');
         $statUnmarked = document.getElementById('stat-unmarked');
         $historyClassSelect = document.getElementById('history-class-select');
+        $historySubjectSelect = document.getElementById('history-subject-select');
+        $registerView = document.getElementById('register-view');
         $historyStartDate = document.getElementById('history-start-date');
         $historyEndDate = document.getElementById('history-end-date');
         $historyContent = document.getElementById('history-content');
@@ -178,9 +181,10 @@
 
     function _sheetLabel(s) {
         if (!s) return '';
+        const days = dataService.sheetMeetingDays ? dataService.sheetMeetingDays(s) : '';
         const head = s.kind === 'form'
             ? 'Daily Register'
-            : (s.subject || 'Subject');
+            : (s.subject || 'Subject') + (days ? ' (' + days + ')' : '');
         const parts = [head];
         if (s.term) parts.push(s.term);
         if (s.session) parts.push(s.session);
@@ -357,8 +361,11 @@
         if (collapse) {
             const classText = ($classSelect && $classSelect.selectedOptions[0])
                 ? $classSelect.selectedOptions[0].text : state.currentClass;
+            const sheetDays = (state.selectedSheet && dataService.sheetMeetingDays)
+                ? dataService.sheetMeetingDays(state.selectedSheet) : '';
             const sheetText = state.selectedSheet
-                ? (state.selectedSheet.subject || (state.selectedSheet.kind === 'form' ? 'Form register' : 'Sheet'))
+                ? (state.selectedSheet.subject || (state.selectedSheet.kind === 'form' ? 'Form register' : 'Sheet')) +
+                  (sheetDays ? ' (' + sheetDays + ')' : '')
                 : '';
             const dateOpt = ($dateSelect && $dateSelect.options[$dateSelect.selectedIndex]) || null;
             const dateText = dateOpt ? dateOpt.text : (state.currentDate || '');
@@ -513,8 +520,16 @@
     }
 
     // ---------- view switching ----------
+    // Label text each view's nav entries carry, in the sidebar and the bottom nav.
+    const NAV_LABELS = {
+        mark: ['mark attendance', 'mark'],
+        history: ['history'],
+        register: ['register'],
+        sheets: ['sheets']
+    };
+
     function switchView(view) {
-        // Update tab active states across both views
+        // Update tab active states across every view's tab strip
         document.querySelectorAll('.attendance-tab').forEach(tab => {
             tab.classList.toggle('active', tab.dataset.view === view);
         });
@@ -525,60 +540,85 @@
         var $topbarSave = document.getElementById('save-attendance-topbar');
         if ($topbarSave) $topbarSave.style.display = (view === 'mark') ? '' : 'none';
 
-        if (view === 'mark') {
-            if ($markView) $markView.style.display = 'flex';
-            if ($historyView) $historyView.style.display = 'none';
-            if ($sheetsView) $sheetsView.style.display = 'none';
-        } else if (view === 'history') {
-            if ($markView) $markView.style.display = 'none';
-            if ($historyView) $historyView.style.display = 'flex';
-            if ($sheetsView) $sheetsView.style.display = 'none';
-            // Sync class selection
-            if ($historyClassSelect && state.currentClass) {
+        if ($markView) $markView.style.display = view === 'mark' ? 'flex' : 'none';
+        if ($historyView) $historyView.style.display = view === 'history' ? 'flex' : 'none';
+        if ($registerView) $registerView.style.display = view === 'register' ? 'flex' : 'none';
+        if ($sheetsView) $sheetsView.style.display = view === 'sheets' ? 'flex' : 'none';
+
+        if (view === 'history') {
+            // Carry the class over from Mark, then refresh the subject list for it
+            if ($historyClassSelect && state.currentClass && !$historyClassSelect.value) {
                 $historyClassSelect.value = state.currentClass;
             }
+            onHistoryClassChange();
+        } else if (view === 'register') {
+            if (window.attendanceSheetsDashboard?.showRegister) {
+                window.attendanceSheetsDashboard.showRegister();
+            }
         } else if (view === 'sheets') {
-            if ($markView) $markView.style.display = 'none';
-            if ($historyView) $historyView.style.display = 'none';
-            if ($sheetsView) $sheetsView.style.display = 'flex';
             if (window.attendanceSheetsDashboard?.refresh) {
                 window.attendanceSheetsDashboard.refresh();
             }
         }
 
-        // Update sidebar nav active state
-        const sidebarItems = document.querySelectorAll('.sidebar-nav .sidebar-nav-item');
-        sidebarItems.forEach(item => {
+        const labels = NAV_LABELS[view] || [];
+        document.querySelectorAll('.sidebar-nav .sidebar-nav-item').forEach(item => {
             const label = item.querySelector('.sidebar-nav-label');
             if (!label) return;
-            const text = label.textContent.trim().toLowerCase();
-            if (view === 'mark' && text === 'mark attendance') {
-                item.classList.add('active');
-            } else if (view === 'history' && text === 'history') {
-                item.classList.add('active');
-            } else if (view === 'sheets' && text === 'sheets') {
-                item.classList.add('active');
-            } else {
-                item.classList.remove('active');
-            }
+            item.classList.toggle('active', labels.indexOf(label.textContent.trim().toLowerCase()) !== -1);
         });
-
-        // Update bottom nav
-        const bottomItems = document.querySelectorAll('.bottom-nav .bottom-nav-item');
-        bottomItems.forEach(item => {
+        document.querySelectorAll('.bottom-nav .bottom-nav-item').forEach(item => {
             const label = item.querySelector('span:last-child');
             if (!label) return;
-            const text = label.textContent.trim().toLowerCase();
-            if (view === 'mark' && text === 'mark') {
-                item.classList.add('active');
-            } else if (view === 'history' && text === 'history') {
-                item.classList.add('active');
-            } else if (view === 'sheets' && text === 'sheets') {
-                item.classList.add('active');
-            } else {
-                item.classList.remove('active');
-            }
+            item.classList.toggle('active', labels.indexOf(label.textContent.trim().toLowerCase()) !== -1);
         });
+    }
+
+    /**
+     * Open a sheet straight into the Mark view — what a sheet card's
+     * "Mark attendance" button does. Fills class → sheet → date exactly as if the
+     * teacher had picked them, so they land on the Present/Absent roster.
+     * The date defaults the same way the date dropdown always has: today if the
+     * sheet meets today, else the most recent past session, else the first.
+     */
+    async function openSheetForMarking(sheet) {
+        if (!sheet || !sheet.id) return;
+        switchView('mark');
+
+        state.currentClass = sheet.classLevel || '';
+        if ($classSelect) {
+            // A sheet's class can fall outside the configured class list (renamed
+            // or retired class). Add it so the dropdown can still show it.
+            const hasOption = Array.from($classSelect.options).some(o => o.value === state.currentClass);
+            if (!hasOption && state.currentClass) {
+                const opt = document.createElement('option');
+                opt.value = state.currentClass;
+                opt.textContent = state.currentClass;
+                $classSelect.appendChild(opt);
+            }
+            $classSelect.value = state.currentClass;
+        }
+
+        await _loadSheetsForClass();
+
+        // Admins opening another teacher's sheet, or a list fetched before the
+        // sheet existed — make sure it is selectable.
+        if (!state.sheets.some(s => s.id === sheet.id)) {
+            state.sheets.unshift(sheet);
+            if ($sheetSelect) {
+                const opt = document.createElement('option');
+                opt.value = sheet.id;
+                opt.textContent = _sheetLabel(sheet);
+                $sheetSelect.insertBefore(opt, $sheetSelect.options[1] || null);
+                $sheetSelect.disabled = false;
+            }
+        }
+
+        if ($sheetSelect) $sheetSelect.value = sheet.id;
+        state.selectedSheet = state.sheets.find(s => s.id === sheet.id) || sheet;
+        state.controlsOpen = false;
+        _populateDateSelect();
+        await _loadSheetRoster();
     }
 
     // ---------- event handlers ----------
@@ -608,13 +648,65 @@
         _loadSheetRoster();
     }
 
-    function onHistoryClassChange() {
+    // Teachers see their own sheets everywhere on this page; admins see all.
+    function _teacherFilter() {
+        const user = dataService.getCurrentUser();
+        return (user && user.role === 'teacher') ? user.id : '';
+    }
+
+    async function onHistoryClassChange() {
+        await _loadHistorySubjects();
         loadHistory();
     }
 
+    // Subject filter options come from the sheets that exist for the chosen class.
+    // "All subjects" is the default; the filter is optional.
+    async function _loadHistorySubjects() {
+        if (!$historySubjectSelect) return;
+        const classLevel = $historyClassSelect ? $historyClassSelect.value : '';
+        const previous = $historySubjectSelect.value;
+        const allOpt = '<option value="">All subjects</option>';
+
+        if (!classLevel) {
+            $historySubjectSelect.innerHTML = allOpt;
+            $historySubjectSelect.disabled = true;
+            return;
+        }
+
+        let sheets = [];
+        try {
+            const filters = { classLevel };
+            const tid = _teacherFilter();
+            if (tid) filters.teacherId = tid;
+            sheets = (await dataService.listAttendanceSheets(filters)) || [];
+        } catch (e) {
+            console.warn('[AttendanceDashboard] History subject list failed:', e);
+        }
+
+        const subjects = Array.from(new Set(
+            sheets.filter(s => s.kind !== 'form' && s.subject).map(s => s.subject)
+        )).sort((a, b) => a.localeCompare(b));
+        const hasForm = sheets.some(s => s.kind === 'form');
+
+        let html = allOpt + subjects.map(s =>
+            `<option value="${_escapeHtml(s)}">${_escapeHtml(s)}</option>`).join('');
+        if (hasForm) {
+            html += `<option value="${_escapeHtml(dataService.FORM_SUBJECT_KEY)}">Form register</option>`;
+        }
+        $historySubjectSelect.innerHTML = html;
+        $historySubjectSelect.disabled = false;
+        // Keep the teacher's subject choice when it still applies to the new class
+        if (previous && Array.from($historySubjectSelect.options).some(o => o.value === previous)) {
+            $historySubjectSelect.value = previous;
+        }
+    }
+
     // ---------- history ----------
+    let _historyRequest = 0;
+
     async function loadHistory() {
         const classLevel = $historyClassSelect ? $historyClassSelect.value : '';
+        const subject = $historySubjectSelect ? $historySubjectSelect.value : '';
         const startDate = $historyStartDate ? $historyStartDate.value : '';
         const endDate = $historyEndDate ? $historyEndDate.value : '';
 
@@ -632,14 +724,28 @@
             return;
         }
 
+        if (startDate > endDate) {
+            if ($historyContent) {
+                $historyContent.innerHTML = '<div class="attendance-empty"><p style="font-weight:700; color:var(--text-color);">The From date is after the To date</p></div>';
+            }
+            return;
+        }
+
         if ($historyContent) {
             $historyContent.innerHTML = '<div class="attendance-empty"><p style="color:var(--light-text);">Loading history...</p></div>';
         }
 
+        // Changing class, subject and dates in quick succession fires several
+        // loads; only the latest one may paint.
+        const requestId = ++_historyRequest;
         try {
-            const stats = await dataService.getAttendanceStats(classLevel, startDate, endDate);
-            _renderHistoryTable(stats);
+            const summary = await dataService.getClassAttendanceSummary({
+                classLevel, subject, startDate, endDate, teacherId: _teacherFilter()
+            });
+            if (requestId !== _historyRequest) return;
+            _renderHistoryTable(summary);
         } catch (error) {
+            if (requestId !== _historyRequest) return;
             console.error('[AttendanceDashboard] History load error:', error);
             if ($historyContent) {
                 $historyContent.innerHTML = '<div class="attendance-empty"><p style="font-weight:700; color:#e74c3c;">Failed to load history. Please try again.</p></div>';
@@ -647,23 +753,21 @@
         }
     }
 
-    function _renderHistoryTable(stats) {
+    function _renderHistoryTable(summary) {
         if (!$historyContent) return;
 
-        if (!stats.students || stats.students.length === 0) {
+        const students = (summary && summary.students) || [];
+        if (students.length === 0) {
             $historyContent.innerHTML = `
                 <div class="attendance-empty">
                     <div class="attendance-empty-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                     </div>
                     <p style="font-weight:700; font-size:1rem; color:var(--text-color);">No attendance records found</p>
-                    <p style="font-size:0.88rem;">No attendance has been recorded for this class in the selected date range.</p>
+                    <p style="font-size:0.88rem;">No attendance has been taken on this class's sheets in the selected date range.</p>
                 </div>`;
             return;
         }
-
-        // Sort students alphabetically
-        const students = Array.from(stats.students).sort((a, b) => a.studentName.localeCompare(b.studentName));
 
         let html = `<table class="attendance-history-table">
             <thead>
@@ -672,41 +776,46 @@
                     <th>Student</th>
                     <th>Present</th>
                     <th>Absent</th>
-                    <th>Late</th>
-                    <th>Excused</th>
+                    <th class="hist-col-break" title="Public holiday">PH</th>
+                    <th class="hist-col-break" title="Mid-term break">MTB</th>
                     <th>Rate</th>
                 </tr>
             </thead>
             <tbody>`;
 
         students.forEach((s, i) => {
-            const rateColor = s.attendanceRate >= 80 ? '#27ae60' : s.attendanceRate >= 60 ? '#f39c12' : '#e74c3c';
+            const hasRate = s.attendanceRate !== null && s.attendanceRate !== undefined;
+            const rate = hasRate ? s.attendanceRate : 0;
+            const rateColor = rate >= 80 ? '#27ae60' : rate >= 60 ? '#f39c12' : '#e74c3c';
             html += `<tr>
                 <td>${i + 1}</td>
                 <td style="font-weight:700;">${_escapeHtml(s.studentName)}</td>
                 <td><span class="status-indicator present"></span> ${s.present}</td>
                 <td><span class="status-indicator absent"></span> ${s.absent}</td>
-                <td><span class="status-indicator late"></span> ${s.late}</td>
-                <td><span class="status-indicator excused"></span> ${s.excused}</td>
+                <td class="hist-col-break"><span class="status-indicator ph"></span> ${s.ph}</td>
+                <td class="hist-col-break"><span class="status-indicator mtb"></span> ${s.mtb}</td>
                 <td>
-                    <span style="font-weight:700; color:${rateColor};">${s.attendanceRate}%</span>
-                    <span class="attendance-rate-bar"><span class="attendance-rate-fill" style="width:${s.attendanceRate}%; background:${rateColor};"></span></span>
+                    ${hasRate
+                        ? `<span style="font-weight:700; color:${rateColor};">${rate}%</span>
+                           <span class="attendance-rate-bar"><span class="attendance-rate-fill" style="width:${rate}%; background:${rateColor};"></span></span>`
+                        : '<span style="color:var(--light-text);">—</span>'}
                 </td>
             </tr>`;
         });
 
         html += '</tbody></table>';
 
-        // Summary row
-        const totalStudents = students.length;
-        const avgRate = totalStudents > 0
-            ? Math.round(students.reduce((sum, s) => sum + s.attendanceRate, 0) / totalStudents)
-            : 0;
+        // Average over students who had at least one school day in range
+        const rated = students.filter(s => s.attendanceRate !== null && s.attendanceRate !== undefined);
+        const avgRate = rated.length
+            ? Math.round(rated.reduce((sum, s) => sum + s.attendanceRate, 0) / rated.length)
+            : null;
+        const sessions = summary.sessions || 0;
 
         html = `<div style="margin-bottom:16px; display:flex; gap:16px; flex-wrap:wrap; align-items:center;">
-            <span style="font-weight:700; font-size:0.95rem; color:var(--text-color);">${stats.totalDays} day${stats.totalDays !== 1 ? 's' : ''} recorded</span>
-            <span style="font-size:0.88rem; color:var(--light-text);">${totalStudents} student${totalStudents !== 1 ? 's' : ''}</span>
-            <span style="font-size:0.88rem; color:var(--light-text);">Avg. attendance: <strong>${avgRate}%</strong></span>
+            <span style="font-weight:700; font-size:0.95rem; color:var(--text-color);">${sessions} session${sessions !== 1 ? 's' : ''} recorded</span>
+            <span style="font-size:0.88rem; color:var(--light-text);">${students.length} student${students.length !== 1 ? 's' : ''}</span>
+            <span style="font-size:0.88rem; color:var(--light-text);">Avg. attendance: <strong>${avgRate === null ? '—' : avgRate + '%'}</strong></span>
         </div>` + html;
 
         $historyContent.innerHTML = html;
@@ -769,6 +878,7 @@
         markAllAs,
         saveAttendance,
         switchView,
+        openSheetForMarking,
         showControls,
         loadHistory
     };

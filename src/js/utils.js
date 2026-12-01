@@ -419,11 +419,13 @@ const Utils = {
         const toast = document.createElement('div');
         toast.className = `utils-toast utils-toast-${type}`;
 
+        // Line icons (no emoji), drawn in the toast's accent colour.
+        const svg = (body) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
         const icons = {
-            info: 'ℹ️',
-            success: '✅',
-            warning: '⚠️',
-            error: '❌'
+            info: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'),
+            success: svg('<circle cx="12" cy="12" r="10"/><polyline points="8 12.5 11 15.5 16 9.5"/>'),
+            warning: svg('<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
+            error: svg('<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>')
         };
 
         const colors = {
@@ -433,28 +435,34 @@ const Utils = {
             error: '#e74c3c'
         };
 
+        // Theme-aware surface: white in light mode, the dark palette's raised
+        // surface in dark mode (it used to stay bright white).
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
         toast.style.cssText = `
             position: fixed;
             bottom: 30px;
             left: 30px;
-            background: white;
-            color: #333;
+            background: ${dark ? 'var(--dm-surface-2, #22263A)' : 'var(--card-bg, #fff)'};
+            color: ${dark ? 'var(--text-color, #E8EAED)' : '#333'};
+            ${dark ? 'border: 1px solid var(--border-color, #2E3347);' : ''}
             padding: 15px 25px;
             border-radius: 12px;
             z-index: 10000;
             font-weight: 600;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            box-shadow: ${dark ? '0 8px 32px rgba(0,0,0,0.6)' : '0 10px 30px rgba(0,0,0,0.15)'};
             display: flex;
             align-items: center;
             gap: 12px;
             min-width: 280px;
+            max-width: calc(100vw - 60px);
+            box-sizing: border-box;
             border-left: 6px solid ${colors[type]};
             transform: translateX(-120%);
             transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
         `;
 
         toast.innerHTML = `
-            <span style="font-size: 1.2rem;">${icons[type]}</span>
+            <span style="display:inline-flex; flex:0 0 auto; color:${colors[type]};">${icons[type] || icons.info}</span>
             <span style="flex: 1;">${message}</span>
         `;
 
@@ -554,20 +562,58 @@ const Utils = {
                 .utils-modal-overlay.closing { opacity: 0; transition: opacity 0.22s ease; }
                 .utils-modal-overlay.closing .utils-modal-card { animation: utils-pop-out 0.2s ease-in forwards; }
 
+                /* Messages are often written with line breaks ("Not applied:\\n…");
+                   keep them instead of collapsing everything into one line. */
+                #utils-alert-message,
+                #utils-confirm-message,
+                #utils-prompt-message { white-space: pre-line; }
+                #utils-alert-modal h3,
+                #utils-confirm-modal h3,
+                #utils-prompt-modal h3 { color: #FFFFFF; }
+
+                /* Dark mode: modal surface from the dark palette, readable text,
+                   and no light-on-light headers. --secondary-color turns
+                   near-white in dark mode, which left the confirm header and its
+                   Confirm button white-on-white — use the brand blue instead. */
                 [data-theme="dark"] #utils-alert-modal > div,
                 [data-theme="dark"] #utils-confirm-modal > div,
                 [data-theme="dark"] #utils-prompt-modal > div {
-                    background: #2c3e50 !important;
+                    background: var(--dm-surface-2, #22263A) !important;
+                    border: 1px solid var(--border-color, #2E3347);
+                    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
                 }
+                [data-theme="dark"] #utils-alert-modal > div > div:nth-child(2),
+                [data-theme="dark"] #utils-confirm-modal > div > div:nth-child(2),
+                [data-theme="dark"] #utils-prompt-modal > div > div:nth-child(2),
                 [data-theme="dark"] #utils-alert-message,
                 [data-theme="dark"] #utils-confirm-message,
                 [data-theme="dark"] #utils-prompt-message {
-                    color: #ecf0f1 !important;
+                    color: var(--text-color, #E8EAED) !important;
+                }
+                [data-theme="dark"] #utils-confirm-modal > div > div:first-child,
+                [data-theme="dark"] #utils-confirm-yes-btn {
+                    background: var(--primary-dark, #1A73E8) !important;
+                }
+                [data-theme="dark"] #utils-alert-modal > div > div:first-child,
+                [data-theme="dark"] #utils-prompt-modal > div > div:first-child,
+                [data-theme="dark"] #utils-alert-ok-btn,
+                [data-theme="dark"] #utils-prompt-ok-btn {
+                    background: var(--primary-dark, #1A73E8) !important;
+                }
+                [data-theme="dark"] #utils-confirm-no-btn,
+                [data-theme="dark"] #utils-prompt-cancel-btn {
+                    background: var(--dm-surface-3, #2C3150) !important;
+                    color: var(--text-color, #E8EAED) !important;
+                    border: 1px solid var(--border-color, #2E3347) !important;
                 }
                 [data-theme="dark"] #utils-prompt-input {
-                    background: #22263A !important;
-                    border-color: #2E3347 !important;
-                    color: #E8EAED !important;
+                    background: var(--dm-surface, #1A1D27) !important;
+                    border-color: var(--border-color, #2E3347) !important;
+                    color: var(--text-color, #E8EAED) !important;
+                }
+                .utils-modal-overlay button:focus-visible {
+                    outline: 3px solid var(--primary-light, #E8F0FE);
+                    outline-offset: 2px;
                 }
 
                 /* Mobile: dialogs become a bottom sheet that slides up, and
@@ -862,3 +908,28 @@ if ('serviceWorker' in navigator) {
             .catch(err => console.log('[SW] Registration failed:', err));
     });
 }
+
+// The app's own dropdown list and calendar (js/customSelect.js,
+// js/datePicker.js + css/custom-select.css): replace the browser's open
+// list and calendar on every page that loads utils.js.
+// Resolved from utils.js's own address, so it works from /index.html and
+// /pages/*.html alike.
+(function loadCustomSelect() {
+    try {
+        if (window.__customSelectLoaded || document.querySelector('script[data-custom-select]')) return;
+        const me = document.currentScript && document.currentScript.src;
+        const root = me ? me.replace(/js\/utils\.js(?:[?#].*)?$/, '') : (window.location.pathname.includes('/pages/') ? '../' : '');
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = root + 'css/custom-select.css';
+        document.head.appendChild(css);
+        ['js/customSelect.js', 'js/datePicker.js'].forEach((src, i) => {
+            const js = document.createElement('script');
+            js.src = root + src;
+            if (i === 0) js.setAttribute('data-custom-select', '');
+            (document.body || document.head).appendChild(js);
+        });
+    } catch (e) {
+        console.warn('[CustomSelect] not loaded:', e && e.message);
+    }
+})();

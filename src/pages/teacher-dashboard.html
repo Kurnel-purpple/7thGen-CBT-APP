@@ -1179,7 +1179,9 @@
                     You are about to <strong style="color: #e74c3c;">permanently delete</strong> the exam:
                 </p>
                 <p id="delete-exam-title"
-                    style="font-size: 1.2rem; font-weight: bold; margin-bottom: 16px; color: var(--text-color);"></p>
+                    style="font-size: 1.2rem; font-weight: bold; margin-bottom: 12px; color: var(--text-color);"></p>
+                <!-- What goes with it: filled in from the server's dry run -->
+                <div id="delete-exam-impact" class="delete-exam-impact" hidden></div>
                 <div class="form-group" style="text-align: left; margin-bottom: 0;">
                     <label style="font-size: 0.85rem; color: var(--light-text);">Type the exam title to confirm:</label>
                     <input type="text" id="delete-confirm-input" class="form-control"
@@ -1193,8 +1195,46 @@
                     style="flex: 1; min-width: 0; padding: 10px 12px; font-size: 0.9rem; background: #e74c3c; color: white; opacity: 0.5; cursor: not-allowed;" disabled
                     onclick="confirmDeleteExam()">🗑️ Delete</button>
             </div>
+            <!-- Archive keeps the results (and report-card scores); delete does not -->
+            <button type="button" id="delete-archive-instead" class="delete-archive-instead" onclick="archiveFromDeleteModal()">
+                Archive instead — hide it but keep the scores
+            </button>
         </div>
     </div>
+    <style>
+        .delete-exam-impact {
+            text-align: left;
+            font-size: 0.86rem;
+            line-height: 1.45;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+            border-radius: 10px;
+            background: rgba(234, 67, 53, 0.08);
+            border: 1px solid rgba(234, 67, 53, 0.25);
+            color: var(--text-color);
+        }
+        .delete-exam-impact[hidden] { display: none; }
+        .delete-exam-impact.is-neutral {
+            background: var(--inner-bg);
+            border-color: var(--border-color);
+            color: var(--light-text);
+        }
+        .delete-archive-instead {
+            display: block;
+            width: 100%;
+            margin-top: 12px;
+            padding: 8px 4px;
+            background: none;
+            border: none;
+            color: var(--primary-color);
+            font: inherit;
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+        }
+        .delete-archive-instead:hover { opacity: 0.75; }
+        .delete-archive-instead[hidden] { display: none; }
+    </style>
 
     <!-- Scripts -->
     <!-- PocketBase SDK -->
@@ -2436,6 +2476,7 @@
 
             document.getElementById('delete-exam-title').textContent = `"${examTitle}"`;
             document.getElementById('delete-confirm-input').value = '';
+            document.getElementById('delete-confirm-input').disabled = false;
 
             const confirmBtn = document.getElementById('delete-confirm-btn');
             confirmBtn.disabled = true;
@@ -2446,6 +2487,55 @@
 
             // Focus the input after a short delay
             setTimeout(() => document.getElementById('delete-confirm-input').focus(), 100);
+
+            // Say what goes with the exam, and offer Archive for exams that
+            // count — archived exams keep their results on report cards.
+            const impact = document.getElementById('delete-exam-impact');
+            const archiveBtn = document.getElementById('delete-archive-instead');
+            const card = document.querySelector(`.exam-card[data-exam-id="${examId}"]`);
+            if (archiveBtn) archiveBtn.hidden = !!(card && card.dataset.archived === 'true');
+            impact.hidden = false;
+            impact.className = 'delete-exam-impact is-neutral';
+            impact.textContent = 'Checking what this exam is linked to…';
+            const forExam = examId;
+            (dataService.previewExamDelete ? dataService.previewExamDelete(examId) : Promise.resolve(null))
+                .then((info) => {
+                    if (deleteExamId !== forExam) return;
+                    if (!info) { impact.hidden = true; return; }
+                    if (info.admissionSessions > 0) {
+                        impact.className = 'delete-exam-impact';
+                        impact.textContent = 'This exam is used by an admission session, so it can\'t be deleted. Remove it from Admissions first.';
+                        document.getElementById('delete-confirm-input').disabled = true;
+                        return;
+                    }
+                    document.getElementById('delete-confirm-input').disabled = false;
+                    if (info.results > 0) {
+                        impact.className = 'delete-exam-impact';
+                        impact.textContent = `This will also delete ${info.results} student result${info.results === 1 ? '' : 's'}. Their scores will disappear from report cards and the broadsheet.`;
+                    } else {
+                        impact.className = 'delete-exam-impact is-neutral';
+                        impact.textContent = 'No student has taken this exam yet.';
+                    }
+                })
+                .catch(() => {
+                    if (deleteExamId === forExam) impact.hidden = true;
+                });
+        };
+
+        window.archiveFromDeleteModal = async () => {
+            if (!deleteExamId) return;
+            const id = deleteExamId;
+            const btn = document.getElementById('delete-archive-instead');
+            const stop = Utils.startButtonLoader(btn, 'Archiving...');
+            try {
+                await dataService.updateExam(id, { status: 'archived' });
+                closeDeleteModal();
+                Utils.showToast('Exam archived — its scores are kept', 'success');
+                setTimeout(() => location.reload(), 900);
+            } catch (err) {
+                stop();
+                await Utils.showAlert('Error', 'Failed to archive exam: ' + err.message);
+            }
         };
 
         window.closeDeleteModal = () => {

@@ -23,6 +23,23 @@ export async function loadScripts(sources = [], options = {}) {
     }
 }
 
+/** A student whose enrollment has ended (profiles.enrollment_status = non_student). */
+export function isFormerStudent() {
+    try {
+        const user = JSON.parse(localStorage.getItem('cbt_user_meta') || 'null');
+        return !!(user && user.role === 'student' && user.enrollmentStatus === 'non_student');
+    } catch (error) {
+        return false;
+    }
+}
+
+/** Results and report cards are the only pages a former student keeps. */
+function formerStudentMayOpen(moduleId) {
+    if (moduleId === 'report_cards') return true;
+    const page = (window.location.pathname || '').split('/').pop().toLowerCase();
+    return moduleId === 'cbt' && page === 'results.html';
+}
+
 /**
  * Replace the module set with the tenant's paid-for modules, if we can
  * resolve them. Falls back silently to the static client config when:
@@ -92,6 +109,16 @@ export async function bootstrapModulePage({
     // Load the platform scripts (dataService, auth, utils, academicEntities)
     // BEFORE we gate the module — we need dataService to resolve the tenant.
     await loadScripts(globalScripts);
+
+    // Former students (enrollment ended — graduated, withdrawn) keep a login
+    // for their past results and nothing else. The server refuses the data
+    // (pb_hooks/former_student_guard.pb.js); this keeps them off the pages.
+    if (isFormerStudent() && !formerStudentMayOpen(moduleId)) {
+        window.location.replace('student-dashboard.html');
+        // Throw so the calling page's module script stops here instead of
+        // starting an exam or a feed while the redirect is in flight.
+        throw new Error('Former student: page not available.');
+    }
 
     // Tenant override: replace the static modules.enabled list with what
     // the tenant has actually paid for.

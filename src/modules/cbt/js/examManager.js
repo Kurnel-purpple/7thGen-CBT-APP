@@ -1671,9 +1671,12 @@ const examManager = {
         if (input) input.value = '';
         document.getElementById('answer-key-modal').style.display = 'block';
         if (input) input.focus();
+        // Voice Entry module: shows the mic when the school has it.
+        if (window.AnswerKeyVoice) window.AnswerKeyVoice.onOpen();
     },
 
     closeAnswerKeyModal: () => {
+        if (window.AnswerKeyVoice) window.AnswerKeyVoice.onClose();
         document.getElementById('answer-key-modal').style.display = 'none';
     },
 

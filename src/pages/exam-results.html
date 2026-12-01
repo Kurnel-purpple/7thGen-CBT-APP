@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="../css/main.css">
     <link rel="stylesheet" href="../css/dashboard.css">
     <link rel="stylesheet" href="../modules/cbt/css/results.css">
+    <link rel="stylesheet" href="../css/voice.css">
     <!-- Font Awesome for high-quality icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
@@ -146,7 +147,10 @@
             ],
             moduleScripts: [
                 '../modules/cbt/js/cbtDataService.js',
-                '../modules/cbt/js/examResults.js'
+                '../modules/cbt/js/examResults.js',
+                // Voice Entry module: floating mic for "student 1, 40, 20"
+                '../js/voiceInput.js',
+                '../modules/cbt/js/resultsVoice.js'
             ]
         });
     </script>

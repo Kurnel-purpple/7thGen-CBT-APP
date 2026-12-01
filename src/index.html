@@ -468,10 +468,11 @@
                             if (outcome === 'accepted') dismissDownloadBanner();
                             deferredInstallPrompt = null;
                         } else {
-                            alert(platform === 'ios'
-                                ? 'To install: tap the Share button (□↑) at the bottom of Safari, then tap "Add to Home Screen"'
-                                : 'To install: tap the browser menu (⋮) and select "Add to Home Screen" or "Install App"'
-                            );
+                            const installHint = platform === 'ios'
+                                ? 'Tap the Share button at the bottom of Safari, then tap "Add to Home Screen".'
+                                : 'Open the browser menu (⋮) and choose "Add to Home Screen" or "Install App".';
+                            if (window.Utils && typeof Utils.showAlert === 'function') Utils.showAlert('Install the app', installHint);
+                            else window.alert(installHint);
                         }
                     };
                 } else {

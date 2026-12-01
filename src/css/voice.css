@@ -1,0 +1,185 @@
+/* ==========================================================================
+   Voice Entry module — shared styles
+   The floating "Listening" dock, the floating mic button and the flash that
+   marks where voice just wrote. Used by create-exam and exam-results.
+   ========================================================================== */
+
+/* ── Floating mic button (shown only when the school has Voice Entry) ── */
+.voice-fab[hidden] { display: none !important; }
+.voice-fab {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 900;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    background: var(--primary-color, #1A73E8);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(26, 115, 232, 0.35);
+    transition: transform 0.12s ease, box-shadow 0.2s ease;
+}
+.voice-fab:hover { box-shadow: 0 8px 26px rgba(26, 115, 232, 0.45); }
+.voice-fab:active { transform: scale(0.95); }
+.voice-fab:focus-visible { outline: 3px solid var(--primary-light, #E8F0FE); outline-offset: 3px; }
+.voice-fab svg { width: 24px; height: 24px; }
+[data-theme="dark"] .voice-fab { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55); }
+/* While the dock is open, the dock's own red mic takes over */
+body.voice-listening .voice-fab { display: none !important; }
+
+/* ── Listening dock ─────────────────────────────────────────────────── */
+.voice-dock[hidden] { display: none !important; }
+.voice-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 1000;
+    width: min(560px, calc(100vw - 32px));
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #202124);
+    border: 1px solid var(--border-color, #E0E0E0);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+    animation: voice-dock-in 0.2s ease-out;
+    box-sizing: border-box;
+}
+[data-theme="dark"] .voice-dock { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+@keyframes voice-dock-in {
+    from { opacity: 0; transform: translate(-50%, 12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+.voice-dock-mic {
+    flex: 0 0 auto;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: none;
+    background: #EA4335;
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    animation: voice-dock-pulse 1.4s ease-in-out infinite;
+}
+.voice-dock-mic:active { transform: scale(0.95); }
+@keyframes voice-dock-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(234, 67, 53, 0.45); }
+    50% { box-shadow: 0 0 0 9px rgba(234, 67, 53, 0); }
+}
+.voice-dock-body { flex: 1; min-width: 0; }
+.voice-dock-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.voice-dock-title { font-weight: 800; font-size: 0.92rem; }
+.voice-dock-progress { font-size: 0.78rem; font-weight: 700; color: var(--light-text, #5F6368); white-space: nowrap; }
+.voice-dock-interim {
+    font-size: 0.82rem;
+    font-style: italic;
+    color: var(--light-text, #5F6368);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.voice-dock-interim:empty { display: none; }
+.voice-dock-heard { font-size: 0.85rem; line-height: 1.45; color: var(--light-text, #5F6368); }
+.voice-dock-heard[data-tone="ok"] { color: var(--text-color, #202124); }
+.voice-dock-heard[data-tone="ok"] strong { color: var(--success-color, #34A853); }
+.voice-dock-heard[data-tone="warn"] { color: #B06000; }
+[data-theme="dark"] .voice-dock-heard[data-tone="warn"] { color: #F9AB00; }
+.voice-detail { color: var(--light-text, #5F6368); }
+.voice-dock-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.voice-dock-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 50px;
+    border: 1.5px solid var(--border-color, #E0E0E0);
+    background: transparent;
+    color: var(--primary-color, #1A73E8);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.voice-dock-btn:active { transform: scale(0.97); }
+.voice-dock-btn.voice-dock-primary {
+    background: var(--primary-color, #1A73E8);
+    border-color: var(--primary-color, #1A73E8);
+    color: #fff;
+}
+
+/* ── Where voice just wrote: a brief blue ring ───────────────────────── */
+.voice-flash { animation: voice-flash 1.5s ease-out; }
+@keyframes voice-flash {
+    0%, 35% { box-shadow: 0 0 0 3px var(--primary-color, #1A73E8); }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .voice-dock, .voice-dock-mic, .voice-flash { animation: none; }
+}
+
+/* ── Row numbers on lists you can speak to ("student 3") ─────────────── */
+.result-row-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    margin-right: 8px;
+    border-radius: 50px;
+    background: var(--primary-light, #E8F0FE);
+    color: var(--primary-color, #1A73E8);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+    flex: 0 0 auto;
+}
+
+/* The student voice is pointing at: the whole row stays highlighted, and
+   the box the next number goes into is ringed. */
+.voice-current {
+    position: relative;
+    box-shadow: 0 0 0 3px var(--primary-color, #1A73E8), 0 6px 20px rgba(26, 115, 232, 0.18) !important;
+    background-color: var(--primary-light, #E8F0FE) !important;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+}
+[data-theme="dark"] .voice-current {
+    box-shadow: 0 0 0 3px var(--primary-color, #4D8EF0), 0 6px 24px rgba(77, 142, 240, 0.25) !important;
+}
+.voice-next {
+    outline: 3px solid var(--primary-color, #1A73E8) !important;
+    outline-offset: 1px;
+    background-color: var(--card-bg, #fff) !important;
+}
+.voice-dock-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Keep the last rows reachable above the dock */
+body.voice-listening .main-content { padding-bottom: 150px; }
+
+@media (max-width: 768px) {
+    .voice-fab { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .voice-dock {
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        gap: 10px;
+        padding: 10px;
+        width: calc(100vw - 16px);
+    }
+    .voice-dock-mic { width: 44px; height: 44px; }
+    .voice-dock-btn { min-height: 44px; padding: 6px 12px; }
+}

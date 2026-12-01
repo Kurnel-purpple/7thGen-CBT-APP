@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="../css/main.css">
     <link rel="stylesheet" href="../css/dashboard.css">
     <link rel="stylesheet" href="../modules/cbt/css/results.css">
+    <link rel="stylesheet" href="../css/voice.css">
     <!-- Font Awesome for high-quality icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
@@ -101,7 +102,10 @@
             moduleScripts: [
                 '../modules/cbt/js/cbtDataService.js',
                 '../modules/cbt/js/activityWatcher.js',
-                '../modules/cbt/js/results.js'
+                '../modules/cbt/js/results.js',
+                // Voice Entry module: mark theory answers by voice
+                '../js/voiceInput.js',
+                '../modules/cbt/js/theoryVoice.js'
             ]
         });
     </script>

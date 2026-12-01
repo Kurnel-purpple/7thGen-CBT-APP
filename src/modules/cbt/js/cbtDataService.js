@@ -488,14 +488,54 @@
         }
     };
 
+    // ── Exam deletion through the server (pb_hooks/exam_delete.pb.js) ─────
+    // results.exam_id is a required relation and only admins may delete
+    // results, so a teacher can't delete a taken exam from the browser. The
+    // route checks ownership and removes the results + exam in one step.
+    const EXAM_DELETE_ROUTE = '/api/cbt/exams/delete';
+
+    function examDeleteError(e) {
+        return (e && e.response && e.response.message) || (e && e.message) || 'Unknown error';
+    }
+
+    // 404 from PocketBase's router (route not deployed yet), as opposed to
+    // our own 404 for an exam that's already gone.
+    function routeMissing(e) {
+        return e && e.status === 404 && !/no longer exists/i.test(examDeleteError(e));
+    }
+
+    /**
+     * What deleting this exam would take with it:
+     *   → { results, admissionSessions } or null if the server can't say
+     *     (older backend without the route).
+     */
+    ds.previewExamDelete = async function(id) {
+        try {
+            return await this.pb.send(EXAM_DELETE_ROUTE, { method: 'POST', body: { examId: id, dryRun: true } });
+        } catch (e) {
+            if (routeMissing(e)) return null;
+            throw new Error(examDeleteError(e));
+        }
+    };
+
     ds.deleteExam = async function(id) {
         try {
             // Hard-delete: remove the exam record and ALL associated results
             // so no traces remain in the student portal.
             const existing = await this.pb.collection('exams').getOne(id);
 
-            // 1. Delete all results for this exam
+            let viaServer = false;
             try {
+                await this.pb.send(EXAM_DELETE_ROUTE, { method: 'POST', body: { examId: id } });
+                viaServer = true;
+            } catch (e) {
+                if (!routeMissing(e)) throw new Error(examDeleteError(e));
+            }
+
+            // Older backend without the route: the previous in-browser path
+            // (works for admins; a teacher's taken exams will still fail).
+            // 1. Delete all results for this exam
+            if (!viaServer) try {
                 const results = await this.pb.collection('results').getFullList({
                     filter: `exam_id="${id}"`,
                     fields: 'id'
@@ -511,7 +551,7 @@
             }
 
             // 2. Delete the exam record itself
-            await this.pb.collection('exams').delete(id);
+            if (!viaServer) await this.pb.collection('exams').delete(id);
 
             // 3. Remove from teacher's dashboard cache
             if (window.idb) {
@@ -2281,9 +2321,9 @@
 
         try {
             // Fetch students
-            const students = await this.pb.collection('profiles').getFullList({
+            const students = (await this.pb.collection('profiles').getFullList({
                 filter: 'role="student"'
-            });
+            })).filter(student => student.enrollment_status !== 'non_student');
 
             // Fetch active exams
             const exams = await this.pb.collection('exams').getFullList({
