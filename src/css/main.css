@@ -1070,6 +1070,25 @@ body:has(.app-container.no-sidebar) {
     overflow: auto;
 }
 
+/* Pop-ups opened with display:flex used to STRETCH their card to the
+   overlay's height (minus its 10% margins) instead of sizing it to its
+   content. On a tall screen that left an empty gap at the bottom; on a
+   shorter one the card was shorter than its content and the buttons spilled
+   out below it. Size the card to its content; a card taller than the screen
+   scrolls with the overlay (.modal has overflow:auto). */
+.modal > .modal-content {
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+/* Short screens (small laptops): the default 10%-of-width top margin wastes
+   ~130px, pushing tall pop-ups off the bottom. Tighten it there. */
+@media (max-height: 760px) and (min-width: 769px) {
+    .modal > .modal-content {
+        margin-top: 24px;
+        margin-bottom: 24px;
+    }
+}
+
 /* Media modal must stack above other modals (e.g. Add Question) */
 #media-modal {
     z-index: 1100;
