@@ -1,6 +1,6 @@
 {
   "name": "cbt-exam-app",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "CBT Exam Software - Offline-capable exam platform",
   "main": "main.js",
   "author": {
