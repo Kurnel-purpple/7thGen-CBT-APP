@@ -1654,7 +1654,17 @@
         try {
             const db = await window.idb.openDB();
             const tx = db.transaction('dashboardCache', 'readwrite');
-            tx.objectStore('dashboardCache').clear();
+            // Everything is a re-fetchable cache EXCEPT a teacher's parked or
+            // interrupted exam (examSnapshot.js / examAutosave.js) — that
+            // exists only on this device, so it must survive.
+            const request = tx.objectStore('dashboardCache').openCursor();
+            request.onsuccess = (event) => {
+                const cursor = event.target.result;
+                if (!cursor) return;
+                const key = String(cursor.value && cursor.value.cacheKey || '');
+                if (!key.startsWith('examAutosave:') && key !== 'examBuilderSnapshot') cursor.delete();
+                cursor.continue();
+            };
             await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
         } catch (e) {
             console.warn('[Duplicates] Could not clear result caches:', e);

@@ -1242,6 +1242,44 @@
             @keyframes im-sheet { from { transform: translateY(100%); } to { transform: none; } }
         }
         @media (prefers-reduced-motion: reduce) { .im-overlay, .im-card { animation: none; } }
+
+        /* ── Restored interrupted exam (examManager._showRestoreBanner) ── */
+        .ce-restore-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 0 0 16px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: var(--primary-light, #E8F0FE);
+            color: var(--text-primary, #202124);
+            border: 1px solid rgba(26, 115, 232, 0.25);
+            font-size: 0.9rem;
+            line-height: 1.45;
+        }
+        .ce-restore-banner > svg { flex-shrink: 0; color: var(--primary-color, #1A73E8); }
+        .ce-restore-banner p { flex: 1; margin: 0; }
+        .ce-restore-banner.is-warning { background: #FEF7E0; border-color: rgba(249, 171, 0, 0.45); }
+        .ce-restore-banner.is-warning > svg { color: #B06000; }
+        .ce-restore-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .ce-restore-actions .ghost-cta { min-height: 44px; }
+        .ce-restore-close {
+            width: 44px; height: 44px; border: none; background: none; cursor: pointer;
+            font-size: 1.4rem; line-height: 1; color: var(--text-secondary, #5F6368); border-radius: 50%;
+        }
+        .ce-restore-close:hover { background: rgba(0, 0, 0, 0.06); }
+        [data-theme="dark"] .ce-restore-banner { background: #1E2D4A; border-color: #2E3347; color: #E8EAED; }
+        [data-theme="dark"] .ce-restore-banner.is-warning { background: #3A2F12; border-color: rgba(249, 171, 0, 0.35); }
+        [data-theme="dark"] .ce-restore-banner.is-warning > svg { color: #F9AB00; }
+        [data-theme="dark"] .ce-restore-close:hover { background: rgba(255, 255, 255, 0.08); }
+        @media (max-width: 600px) {
+            /* Phones: close (×) pinned top-right, "Start fresh" bottom-right */
+            .ce-restore-banner { position: relative; flex-wrap: wrap; align-items: flex-start; padding-right: 48px; }
+            .ce-restore-banner p { flex-basis: calc(100% - 36px); }
+            .ce-restore-actions { width: 100%; justify-content: flex-end; margin-right: -34px; }
+            .ce-restore-close { position: absolute; top: 2px; right: 2px; }
+        }
     </style>
 </head>
 
@@ -1268,7 +1306,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                         <span>From Question Bank</span>
                     </button>
-                    <button type="button" class="close-modal-btn" onclick="window.location.href='teacher-dashboard.html'" title="Close">
+                    <button type="button" class="close-modal-btn" onclick="examManager.cancelExam()" title="Close">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     </button>
                 </div>
@@ -1570,7 +1608,7 @@
                     </button>
                 </div>
                 <span class="ce-dock-sep" aria-hidden="true"></span>
-                <button type="button" class="btn btn-outline btn-pill" onclick="window.location.href='teacher-dashboard.html'">Cancel</button>
+                <button type="button" class="btn btn-outline btn-pill" onclick="examManager.cancelExam()">Cancel</button>
                 <button type="button" class="btn btn-primary btn-pill" id="publish-exam-btn" onclick="document.getElementById('create-exam-form').requestSubmit()">Publish Exam</button>
             </div>
         </div>
@@ -1624,7 +1662,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>
                     Apply Bulk Points
                 </button>
-                <button type="button" class="mab-danger" onclick="window.location.href='teacher-dashboard.html'">
+                <button type="button" class="mab-danger" onclick="examManager.cancelExam()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     Cancel &amp; Exit
                 </button>
@@ -1939,6 +1977,7 @@ Import<span class="desktop-text import-btn-long"> Questions</span>
          examManager.init() restores from it on the way back, and that runs
          before any lazily-loaded script would have arrived. -->
     <script src="../modules/cbt/js/examSnapshot.js"></script>
+    <script src="../modules/cbt/js/examAutosave.js"></script>
     <script src="../js/utils.js"></script>
     <script src="../js/dataService.js"></script>
     <script src="../modules/cbt/js/cbtDataService.js"></script>

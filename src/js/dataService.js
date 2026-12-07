@@ -544,6 +544,8 @@ class DataService {
             // left over from the last session would log a returning teacher
             // straight back out.
             this._touchStaffActivity(true);
+            // ...and a brand-new token needs no renewal for a while.
+            try { localStorage.setItem(DataService.AUTH_RENEWED_KEY, String(Date.now())); } catch (_) { /* ignore */ }
 
             // V2C: Defer profile sync by 5s so dashboard load isn't competing
             setTimeout(() => this._syncProfileInBackground(record, userObj), 5000);
@@ -1160,7 +1162,58 @@ class DataService {
         setInterval(() => this._enforceStaffIdleLimit(), 15 * 60 * 1000);
     }
 
+    // ── Sign-in token renewal ─────────────────────────────────────────────
+    // The app treats someone as signed in from cbt_user_meta, but the server
+    // only accepts writes while the PocketBase token is unexpired — and
+    // nothing used to renew it. A teacher using the app daily (so never hit
+    // by the 3-day idle sign-out) kept their first token until it ran out,
+    // then every publish failed until they logged out and in again. Renewing
+    // swaps it for a fresh one while the old one is still good.
+
+    static get AUTH_RENEWED_KEY() { return 'cbt_auth_renewed_at'; }
+    static get AUTH_RENEW_EVERY_MS() { return 6 * 60 * 60 * 1000; }
+
+    /**
+     * Make sure the sign-in token is good for a write.
+     * @param {{force?: boolean, timeoutMs?: number}} [opts] force skips the
+     *        "renewed recently" shortcut (used right before a publish).
+     * @returns {Promise<'ok'|'expired'|'offline'|'none'>}
+     *   ok      — token is valid (renewed if it was due)
+     *   expired — token is gone or rejected; the user must sign in again
+     *   offline — couldn't reach the server; token may still work, so callers
+     *             should carry on and let the real request decide
+     *   none    — no record sign-in to renew (e.g. a superuser session)
+     */
+    async ensureFreshSession(opts = {}) {
+        const store = this.pb && this.pb.authStore;
+        if (!store || !store.token) return this.getCurrentUser() ? 'expired' : 'none';
+        if (!store.isValid) return 'expired';   // JWT already past its expiry
+        const model = store.model || {};
+        if (!model.collectionName && !model.collectionId) return 'none';
+
+        let last = 0;
+        try { last = parseInt(localStorage.getItem(DataService.AUTH_RENEWED_KEY) || '0', 10) || 0; } catch (_) { last = 0; }
+        if (!opts.force && Date.now() - last < DataService.AUTH_RENEW_EVERY_MS) return 'ok';
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline';
+
+        const collection = model.collectionName || model.collectionId;
+        const timeoutMs = opts.timeoutMs || 8000;
+        try {
+            await Promise.race([
+                this.pb.collection(collection).authRefresh(),
+                new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { status: 0 })), timeoutMs))
+            ]);
+            try { localStorage.setItem(DataService.AUTH_RENEWED_KEY, String(Date.now())); } catch (_) { /* ignore */ }
+            return 'ok';
+        } catch (err) {
+            const status = err && err.status;
+            if (status === 401 || status === 403 || status === 404) return 'expired';
+            return 'offline';
+        }
+    }
+
     async logout() {
+        try { localStorage.removeItem(DataService.AUTH_RENEWED_KEY); } catch (_) { /* ignore */ }
         try {
             this.pb.authStore.clear();
         } catch (err) {
@@ -3677,6 +3730,17 @@ class DataService {
 // Global instance
 window.dataService = new DataService();
 window.dataService.startStaffIdleWatch();
+
+// Keep the sign-in token fresh in the background — on open (after the page
+// has settled) and whenever the app returns to the foreground. Throttled to
+// once every few hours inside ensureFreshSession, so this is nearly free.
+(function startSessionRenewal(ds) {
+    if (typeof document === 'undefined') return;
+    const renew = () => { if (ds.getCurrentUser()) ds.ensureFreshSession().catch(() => {}); };
+    setTimeout(renew, 4000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) renew(); });
+    window.addEventListener('online', renew);
+})(window.dataService);
 
 // One-time migration: purge polluted IDB data from pre-V2ABC versions.
 // Summaries (questions:null) were mistakenly saved to the exams IDB store,

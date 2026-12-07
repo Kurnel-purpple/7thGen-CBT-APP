@@ -448,6 +448,11 @@ const examManager = {
 
 
     init: async () => {
+        // create-exam.html calls init() too (a fallback for late script
+        // loading), so it can arrive twice. Run it once: a second, concurrent
+        // run would re-apply a restored draft or reload the exam on top of it.
+        if (examManager._initStarted) return;
+        examManager._initStarted = true;
         console.log('examManager.init() called');
         const params = new URLSearchParams(window.location.search);
         const examId = params.get('id');
@@ -456,13 +461,65 @@ const examManager = {
         // Coming back from the Question Bank picker page: the builder parked
         // its whole state before navigating, so restore that instead of
         // reloading the exam — reloading would throw away every unsaved edit.
+        let restored = false;
+        try {
+            restored = await examManager._initLoad(examId);
+        } finally {
+            // Only now may autosave write: before this point the page is
+            // blank or half-loaded, and saving it would overwrite the draft.
+            examManager._autosaveReady = true;
+        }
+        // Editing a published exam: remember how it looked on arrival, so
+        // merely opening it (or clicking around) never counts as a draft.
+        // Deferred past loadExam's cascading-dropdown timers.
+        if (examId && !restored) {
+            setTimeout(() => { examManager._autosaveBaseline = examManager._builderSignature(); }, 600);
+        }
+    },
+
+    _initLoad: async (examId) => {
         try {
             if (await examManager.restoreFromPicker()) {
                 console.log('restored from picker, questions:', examManager.questions.length);
-                return;
+                return true;
             }
         } catch (err) {
             console.warn('[examManager] Could not restore the parked exam:', err);
+        }
+
+        // An exam seeded from the Question Bank is a deliberate fresh start and
+        // wins over any unfinished draft.
+        let pendingDraft = null;
+        if (!examId) {
+            const cbtService = window.__moduleLoader?.getModuleService('cbt');
+            pendingDraft = cbtService?.consumePendingExamDraft?.() || null;
+            if (!pendingDraft) {
+                // Fallback: the draft (already sanitized when saved) can be
+                // sitting in sessionStorage even when the CBT module service
+                // isn't registered on this page — e.g. an exam seeded from the
+                // Question Bank. Without this, seeded questions never appear.
+                try {
+                    const raw = sessionStorage.getItem('cbt.pendingExamDraft');
+                    if (raw) {
+                        pendingDraft = JSON.parse(raw);
+                        sessionStorage.removeItem('cbt.pendingExamDraft');
+                    }
+                } catch (e) {
+                    console.warn('[examManager] failed to read pending exam draft:', e);
+                }
+            }
+        }
+
+        // Interrupted earlier (phone call, refresh, failed publish, re-login)?
+        if (!pendingDraft) {
+            try {
+                if (await examManager.restoreAutosave()) {
+                    console.log('restored interrupted exam, questions:', examManager.questions.length);
+                    return true;
+                }
+            } catch (err) {
+                console.warn('[examManager] Could not restore the interrupted exam:', err);
+            }
         }
 
         if (examId) {
@@ -471,29 +528,13 @@ const examManager = {
             document.title = 'Edit Exam - CBT Exam';
             await examManager.loadExam(examId);
             console.log('loadExam complete, questions:', examManager.questions.length);
-            return;
+            return false;
         }
 
-        const cbtService = window.__moduleLoader?.getModuleService('cbt');
-        let pendingDraft = cbtService?.consumePendingExamDraft?.();
-        if (!pendingDraft) {
-            // Fallback: the draft (already sanitized when saved) can be sitting
-            // in sessionStorage even when the CBT module service isn't registered
-            // on this page — e.g. an exam seeded from the Question Bank. Without
-            // this, seeded questions never appear in the builder.
-            try {
-                const raw = sessionStorage.getItem('cbt.pendingExamDraft');
-                if (raw) {
-                    pendingDraft = JSON.parse(raw);
-                    sessionStorage.removeItem('cbt.pendingExamDraft');
-                }
-            } catch (e) {
-                console.warn('[examManager] failed to read pending exam draft:', e);
-            }
-        }
         if (pendingDraft) {
             examManager.applyDraft(pendingDraft);
         }
+        return false;
     },
 
     // Fabric.js canvas instance for bulk import
@@ -788,6 +829,43 @@ const examManager = {
         const snapshot = await window.ExamSnapshot.consume();
         if (!snapshot) return false;
 
+        examManager._applySnapshot(snapshot);
+
+        const picked = Array.isArray(snapshot.pickedQuestions) ? snapshot.pickedQuestions : [];
+        picked.forEach((bankQuestion) => {
+            const question = examManager.questionFromBank(bankQuestion);
+            examManager.questions.push(question);
+
+            // Carry any media across so images survive the copy
+            (question.mediaAttachments || []).forEach((media) => {
+                examManager.uploadedMedia.push({
+                    id: media.id,
+                    name: media.name,
+                    dataUrl: media.dataUrl,
+                    assignedToQuestion: question.id,
+                    uploadedAt: new Date().toISOString()
+                });
+            });
+        });
+
+        examManager.renderInstructionsList();
+        examManager.renderQuestions();
+
+        if (picked.length > 0) {
+            Utils.showToast(
+                `Added ${picked.length} question${picked.length === 1 ? '' : 's'} from the Question Bank`,
+                'success'
+            );
+        }
+        return true;
+    },
+
+    /**
+     * Put a captured builder state (captureBuilderSnapshot's shape) back into
+     * the page: questions, media, every field and radio. Shared by the
+     * Question Bank return trip and the interrupted-exam autosave.
+     */
+    _applySnapshot: (snapshot) => {
         if (snapshot.examId) {
             const heading = document.querySelector('h1') || document.querySelector('.create-exam-card-header h2');
             if (heading) heading.textContent = 'Edit Exam';
@@ -829,34 +907,203 @@ const examManager = {
             if (typeof populateChainDropdowns === 'function' && level) populateChainDropdowns(level);
             if (typeof updateStepsChainState === 'function') updateStepsChainState();
         }, 150);
+    },
 
-        const picked = Array.isArray(snapshot.pickedQuestions) ? snapshot.pickedQuestions : [];
-        picked.forEach((bankQuestion) => {
-            const question = examManager.questionFromBank(bankQuestion);
-            examManager.questions.push(question);
+    // ========== INTERRUPTED-EXAM AUTOSAVE ==========
+    // See examAutosave.js. Saving stays off until init() has finished
+    // restoring or loading, so a blank page can never overwrite a saved draft.
 
-            // Carry any media across so images survive the copy
-            (question.mediaAttachments || []).forEach((media) => {
-                examManager.uploadedMedia.push({
-                    id: media.id,
-                    name: media.name,
-                    dataUrl: media.dataUrl,
-                    assignedToQuestion: question.id,
-                    uploadedAt: new Date().toISOString()
-                });
-            });
-        });
+    _autosaveReady: false,
+    _autosaveBaseline: null, // edit mode: the exam as loaded (null = already changed)
+    _autosaveTimer: null,
+    _publishFailed: false,
 
+    _autosaveUserId: () => {
+        try { return dataService.getCurrentUser()?.id || null; } catch (_) { return null; }
+    },
+
+    _autosaveSlot: () => new URLSearchParams(window.location.search).get('id') || 'new',
+
+    /** Builder state plus anything typed into Bulk Import / Answer Key but not yet applied. */
+    _captureAutosave: () => {
+        const draft = examManager.captureBuilderSnapshot();
+        delete draft.context;
+
+        const importModal = document.getElementById('import-modal');
+        if (importModal && importModal.style.display === 'block') {
+            const wp = examManager.importCanvasInstance;
+            const ta = document.getElementById('import-textarea');
+            if (wp && !wp.isEmpty()) draft.importDoc = wp.getJSON();
+            else if (ta && ta.style.display !== 'none' && ta.value.trim()) draft.importText = ta.value;
+            const pts = document.getElementById('import-points');
+            if (pts && pts.value !== pts.defaultValue) draft.importPoints = pts.value;
+        }
+
+        const keyModal = document.getElementById('answer-key-modal');
+        const keyInput = document.getElementById('answer-key-input');
+        if (keyModal && keyModal.style.display === 'block' && keyInput && keyInput.value.trim()) {
+            draft.answerKeyText = keyInput.value;
+        }
+
+        if (examManager._publishFailed) draft.publishFailed = true;
+        return draft;
+    },
+
+    /** Compact fingerprint of the exam content, for "has anything changed?". */
+    _builderSignature: () => {
+        const s = examManager.captureBuilderSnapshot();
+        return JSON.stringify([
+            s.fields, s.radios, s.questions,
+            (s.uploadedMedia || []).map((m) => [m.id, m.assignedToQuestion])
+        ]);
+    },
+
+    /** Edit mode: true once the exam differs from how it was loaded. */
+    _hasUnsavedEdits: (draft) => {
+        if (draft && (draft.importDoc || draft.importText || draft.answerKeyText)) return true;
+        const base = examManager._autosaveBaseline;
+        return base === null || examManager._builderSignature() !== base;
+    },
+
+    _draftHasWork: (draft) => !!(
+        (draft.questions && draft.questions.length)
+        || draft.importDoc || draft.importText || draft.answerKeyText
+        || String((draft.fields || {})['exam-instructions'] || '').trim()
+        || String((draft.fields || {})['exam-theory-instructions'] || '').trim()
+    ),
+
+    /** Save now. Called directly when the app is about to be backgrounded or left. */
+    autosaveNow: async () => {
+        if (!examManager._autosaveReady || !window.ExamAutosave) return;
+        clearTimeout(examManager._autosaveTimer);
+        examManager._autosaveTimer = null;
+        const userId = examManager._autosaveUserId();
+        if (!userId) return;
+        const slot = examManager._autosaveSlot();
+        try {
+            const draft = examManager._captureAutosave();
+            // A fresh exam with nothing in it yet, or an opened-but-unchanged
+            // published one, isn't worth bringing back.
+            const worthKeeping = slot === 'new'
+                ? examManager._draftHasWork(draft)
+                : examManager._hasUnsavedEdits(draft);
+            if (!worthKeeping) {
+                await window.ExamAutosave.clear(userId, slot);
+                return;
+            }
+            await window.ExamAutosave.save(userId, slot, draft);
+        } catch (err) {
+            console.warn('[examManager] Autosave failed:', err);
+        }
+    },
+
+    /** Save shortly after the teacher stops typing or clicking. */
+    scheduleAutosave: () => {
+        if (!examManager._autosaveReady) return;
+        clearTimeout(examManager._autosaveTimer);
+        examManager._autosaveTimer = setTimeout(examManager.autosaveNow, 1200);
+    },
+
+    discardAutosave: async () => {
+        clearTimeout(examManager._autosaveTimer);
+        examManager._autosaveReady = false;   // nothing may re-save it on the way out
+        const userId = examManager._autosaveUserId();
+        if (userId && window.ExamAutosave) {
+            try { await window.ExamAutosave.clear(userId, examManager._autosaveSlot()); } catch (_) { /* ignore */ }
+        }
+    },
+
+    /**
+     * Bring back an interrupted exam for this user and this exam slot.
+     * @returns {Promise<boolean>} true when a draft was restored
+     */
+    restoreAutosave: async () => {
+        const userId = examManager._autosaveUserId();
+        if (!userId || !window.ExamAutosave) return false;
+        const slot = examManager._autosaveSlot();
+        const draft = await window.ExamAutosave.load(userId, slot);
+        if (!draft) return false;
+
+        examManager._applySnapshot(draft);
+        examManager._publishFailed = !!draft.publishFailed;
         examManager.renderInstructionsList();
         examManager.renderQuestions();
+        examManager._showRestoreBanner(draft, slot);
 
-        if (picked.length > 0) {
-            Utils.showToast(
-                `Added ${picked.length} question${picked.length === 1 ? '' : 's'} from the Question Bank`,
-                'success'
-            );
+        // Re-open whichever tool was half-used, with its text back in it.
+        if (draft.importDoc || draft.importText) {
+            examManager._pendingImport = { doc: draft.importDoc || null, text: draft.importText || '', points: draft.importPoints };
+            examManager.openImportModal({ restoring: true });
+        } else if (draft.answerKeyText) {
+            examManager.openAnswerKeyModal({ text: draft.answerKeyText });
         }
         return true;
+    },
+
+    _showRestoreBanner: (draft, slot) => {
+        const anchor = document.querySelector('#create-exam-form .create-exam-row1');
+        if (!anchor) return;
+        document.getElementById('ce-restore-banner')?.remove();
+
+        const when = new Date(draft.savedAt || Date.now());
+        const sameDay = when.toDateString() === new Date().toDateString();
+        const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        const stamp = sameDay ? `today at ${time}` : `yesterday at ${time}`;
+        const n = (draft.questions || []).length;
+        const qText = `${n} question${n === 1 ? '' : 's'}`;
+
+        const message = draft.publishFailed
+            ? `<strong>This exam didn't publish, but nothing was lost.</strong> Your ${qText} and settings from ${stamp} are all here. Check them, then press <strong>Publish</strong>.`
+            : `<strong>Picked up where you left off.</strong> Your ${qText} and settings from ${stamp} have been restored.`;
+        const discardLabel = slot === 'new' ? 'Start fresh' : 'Discard changes';
+
+        const banner = document.createElement('div');
+        banner.id = 'ce-restore-banner';
+        banner.className = 'ce-restore-banner' + (draft.publishFailed ? ' is-warning' : '');
+        banner.setAttribute('role', 'status');
+        banner.innerHTML = `
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+            <p>${message}</p>
+            <div class="ce-restore-actions">
+                <button type="button" class="ghost-cta" data-act="discard" style="--cta-color:#EA4335;">${discardLabel}</button>
+                <button type="button" class="ce-restore-close" data-act="close" aria-label="Dismiss">&times;</button>
+            </div>`;
+        anchor.parentNode.insertBefore(banner, anchor);
+
+        banner.querySelector('[data-act="close"]').addEventListener('click', () => banner.remove());
+        banner.querySelector('[data-act="discard"]').addEventListener('click', async () => {
+            const ok = await Utils.showConfirm(
+                slot === 'new' ? 'Start a fresh exam?' : 'Discard your changes?',
+                slot === 'new'
+                    ? `The ${qText} restored here will be deleted from this device. This can't be undone.`
+                    : 'Your unsaved changes will be deleted and the exam reloaded as it was last published.'
+            );
+            if (!ok) return;
+            await examManager.discardAutosave();
+            window.onbeforeunload = null;
+            window.location.reload();
+        });
+    },
+
+    /** Cancel = a deliberate exit, so the draft goes with it (after one check). */
+    cancelExam: async () => {
+        const isNew = examManager._autosaveSlot() === 'new';
+        const current = examManager._captureAutosave();
+        const hasWork = isNew
+            ? examManager._draftHasWork(current)
+            : examManager._hasUnsavedEdits(current);
+        if (hasWork) {
+            const ok = await Utils.showConfirm(
+                isNew ? 'Leave without publishing?' : 'Leave without saving?',
+                isNew
+                    ? 'Everything you have entered for this exam will be discarded.'
+                    : 'Your unsaved changes to this exam will be discarded.'
+            );
+            if (!ok) return;
+        }
+        await examManager.discardAutosave();
+        window.onbeforeunload = null;
+        window.location.href = 'teacher-dashboard.html';
     },
 
     /**
@@ -1666,13 +1913,14 @@ const examManager = {
     },
 
     // ── Answer key: paste a marking key, auto-select every answer ─────────
-    openAnswerKeyModal: () => {
+    openAnswerKeyModal: (opts) => {
         if (examManager._objectiveQuestions().length === 0) {
             Utils.showAlert('No Questions', 'Add your questions first — the answer key is applied to the questions already in the list.');
             return;
         }
         const input = document.getElementById('answer-key-input');
-        if (input) input.value = '';
+        // `opts.text`: a key that was typed before an interruption, restored.
+        if (input) input.value = (opts && typeof opts.text === 'string') ? opts.text : '';
         document.getElementById('answer-key-modal').style.display = 'block';
         if (input) input.focus();
         // Voice Entry module: shows the mic when the school has it.
@@ -1682,6 +1930,7 @@ const examManager = {
     closeAnswerKeyModal: () => {
         if (window.AnswerKeyVoice) window.AnswerKeyVoice.onClose();
         document.getElementById('answer-key-modal').style.display = 'none';
+        examManager.scheduleAutosave();   // drop the unapplied key from the draft
     },
 
     /**
@@ -1791,9 +2040,14 @@ const examManager = {
         }
     },
 
-    openImportModal: async () => {
-        // Warn teacher if they're editing an already-saved exam
-        if (examManager.currentExamId) {
+    openImportModal: async (opts) => {
+        const restoring = !!(opts && opts.restoring);
+        const pending = restoring ? examManager._pendingImport : null;
+        examManager._pendingImport = null;
+
+        // Warn teacher if they're editing an already-saved exam (already
+        // agreed to when re-opening an interrupted import)
+        if (examManager.currentExamId && !restoring) {
             const examTitle = document.getElementById('exam-title')?.value || 'this exam';
             const proceed = await Utils.showConfirm(
                 'Adding to Existing Exam',
@@ -1808,17 +2062,42 @@ const examManager = {
         const ta = document.getElementById('import-textarea');
         if (mountEl) { mountEl.style.display = ''; mountEl.innerHTML = ''; }
         if (ta) { ta.style.display = 'none'; ta.value = ''; }
+        const pointsInput = document.getElementById('import-points');
+        if (pending && pending.points && pointsInput) pointsInput.value = pending.points;
+
+        // Restored text may have been saved from either the editor (a doc) or
+        // the plain fallback (a string); convert to whichever is live now.
+        const docToText = (node) => {
+            if (!node) return '';
+            if (node.type === 'text') return node.text || '';
+            const inner = (node.content || []).map(docToText).join('');
+            return node.type === 'paragraph' ? inner + '\n' : inner;
+        };
+        const textToDoc = (text) => ({
+            type: 'doc',
+            content: String(text).split(/\r?\n/).map((line) => (line
+                ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
+                : { type: 'paragraph' }))
+        });
+
         // Retry until TiptapEditor is ready — CDN module may still be loading on first open.
         // If all retries fail, reveal the textarea as a fallback.
         function tryInitEditor(attemptsLeft) {
             if (mountEl && window.TiptapEditor) {
                 examManager.importCanvasInstance = window.TiptapEditor.create(mountEl, 'bulk-import');
+                if (pending && (pending.doc || pending.text)) {
+                    examManager.importCanvasInstance.loadJSON(pending.doc || textToDoc(pending.text));
+                }
             } else if (attemptsLeft > 0) {
                 setTimeout(() => tryInitEditor(attemptsLeft - 1), 300);
             } else {
                 // Tiptap failed to load — show plain textarea fallback
                 if (mountEl) mountEl.style.display = 'none';
-                if (ta) { ta.style.display = 'block'; ta.focus(); }
+                if (ta) {
+                    if (pending) ta.value = pending.text || docToText(pending.doc).replace(/\n$/, '');
+                    ta.style.display = 'block';
+                    ta.focus();
+                }
             }
         }
         setTimeout(() => tryInitEditor(10), 100); // retries every 300ms, up to ~3s
@@ -1837,6 +2116,7 @@ const examManager = {
         if (ta) { ta.value = ''; ta.style.display = 'none'; }
         const importPointsInput = document.getElementById('import-points');
         if (importPointsInput) importPointsInput.value = '0.5';
+        examManager.scheduleAutosave();   // drop the unimported text from the draft
     },
 
     // ========== INSTRUCTION MANAGEMENT ==========
@@ -2454,6 +2734,34 @@ const examManager = {
         // Set publishing state AFTER validation passes
         examManager._isPublishing = true;
 
+        // Park everything on the device before touching the network, so a
+        // failure from here on can never cost the teacher their work.
+        await examManager.autosaveNow();
+
+        // A sign-in token that has quietly run out is the usual reason a
+        // publish fails ("log out and log in again" fixes it). Renew it now,
+        // or, if it has truly expired, say so before trying.
+        if (typeof dataService.ensureFreshSession === 'function') {
+            const session = await dataService.ensureFreshSession({ force: true });
+            if (session === 'expired') {
+                examManager._isPublishing = false;
+                examManager._publishFailed = true;
+                await examManager.autosaveNow();
+                const signIn = await Utils.showConfirm(
+                    'Please sign in again',
+                    'For your security, your sign-in has expired, so the exam could not be published yet.\n\n'
+                        + 'Nothing is lost: everything you have entered is saved on this device. '
+                        + 'Sign in again, open Create Exam, and press Publish.\n\nSign in now?'
+                );
+                if (signIn) {
+                    window.onbeforeunload = null;
+                    if (window.auth?.logout) await window.auth.logout();
+                    else { await dataService.logout(); window.location.replace('../index.html'); }
+                }
+                return;
+            }
+        }
+
         // Disable submit button and show loading state
         const submitBtn = document.getElementById('publish-exam-btn') || document.querySelector('.create-exam-card-footer .btn-primary') || document.querySelector('button[type="submit"]');
         // Spinner on the button, and a full-screen loader once saving starts
@@ -2604,6 +2912,8 @@ const examManager = {
             }
 
             window.onbeforeunload = null; // Disable warning
+            // Published: the interrupted-exam copy has done its job.
+            await examManager.discardAutosave();
             if (pageLoader) {
                 pageLoader.success('Published — opening your dashboard…');
                 await new Promise(res => setTimeout(res, 600)); // let the tick register
@@ -2614,16 +2924,21 @@ const examManager = {
             examManager._isPublishing = false;
             if (pageLoader) pageLoader.remove();
             stopBtnLoader();
+            // Remember that only the publish is left, so a restore after a
+            // refresh or re-login says exactly that.
+            examManager._publishFailed = true;
+            await examManager.autosaveNow();
+            const savedNote = '\n\nNothing is lost: everything you entered is saved on this device for 24 hours.';
             const msg = err.message || '';
             if (msg === 'NETWORK_ERROR') {
-                await Utils.showAlert('Connection Error', 'Unable to reach the server. Please check your internet connection and try again.');
+                await Utils.showAlert('Connection Error', 'Unable to reach the server. Please check your internet connection and press Publish again.' + savedNote);
             } else if (msg === 'AUTH_ERROR') {
-                await Utils.showAlert('Session Expired', 'Your session has expired. Please log in again and retry.');
+                await Utils.showAlert('Session Expired', 'Your sign-in has expired. Log out, log in again, then open Create Exam and press Publish.' + savedNote);
             } else if (msg === 'SIZE_ERROR') {
-                await Utils.showAlert('Exam Too Large', 'This exam contains too much data (possibly large images). Try reducing image sizes and try again.');
+                await Utils.showAlert('Exam Too Large', 'This exam contains too much data (possibly large images). Try reducing image sizes and try again.' + savedNote);
             } else {
                 // msg already contains a user-friendly message from dataService._parseExamError
-                await Utils.showAlert('Save Failed', msg);
+                await Utils.showAlert('Save Failed', (msg || 'The exam could not be published.') + savedNote);
             }
         }
     }
@@ -2631,6 +2946,26 @@ const examManager = {
 
 // Initialize on DOM load
 document.addEventListener('DOMContentLoaded', () => {
+    // ── Interrupted-exam autosave triggers ──
+    // Every question change goes through renderQuestions, so saving after it
+    // covers add / edit / delete / import / answer key / instructions / media.
+    const renderQuestionsInner = examManager.renderQuestions;
+    examManager.renderQuestions = function () {
+        const out = renderQuestionsInner.apply(this, arguments);
+        examManager.scheduleAutosave();
+        return out;
+    };
+    // Typing, selects, switches, the chain dropdowns (plain clicks on divs).
+    ['input', 'change', 'click'].forEach((type) => {
+        document.addEventListener(type, () => examManager.scheduleAutosave(), { capture: true, passive: true });
+    });
+    // A phone call, the home button or a tab switch backgrounds the page —
+    // often the last moment it gets to run. Save immediately, no debounce.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') examManager.autosaveNow();
+    });
+    window.addEventListener('pagehide', () => { examManager.autosaveNow(); });
+
     examManager.init();
 
     // Attach event listeners

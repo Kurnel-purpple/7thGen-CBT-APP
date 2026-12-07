@@ -746,6 +746,9 @@
 
         <main class="main-content" style="display: block;">
 
+            <!-- Unfinished exams kept on this device after an interruption (examAutosave.js) -->
+            <div id="unfinished-exams" class="unfinished-exams" hidden></div>
+
             <!-- Admin Chat. Shown only when there's a message to read, or when
                  the teacher opens it (top-bar chat icon / sidebar Messages). -->
             <div id="messages-section" class="chat-panel" style="display: none;">
@@ -1311,6 +1314,7 @@
 
     <script src="../js/androidUpdater.js"></script>
     <script src="../modules/cbt/js/idb.js"></script>
+    <script src="../modules/cbt/js/examAutosave.js"></script>
     <script src="../js/utils.js"></script>
     <script src="../core/shared/schoolTheme.js"></script>
     <script src="../js/dataService.js"></script>
@@ -1323,6 +1327,60 @@
     <script src="../modules/question_bank/js/duplicateReview.js"></script>
     <script src="../modules/question_bank/js/questionBankDataService.js"></script>
     <script src="../js/auth.js"></script>
+    <script>
+        // Unfinished exams: anything interrupted mid-way in Create Exam (a
+        // phone call, a refresh, a failed publish, a re-login) within the last
+        // day. One tap goes straight back to it.
+        (function () {
+            async function showUnfinishedExams() {
+                const box = document.getElementById('unfinished-exams');
+                const user = window.dataService?.getCurrentUser?.();
+                if (!box || !user || !window.ExamAutosave) return;
+                let drafts = [];
+                try { drafts = await window.ExamAutosave.list(user.id); } catch (_) { return; }
+                if (!drafts.length) return;
+
+                const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                box.innerHTML = drafts.map((d) => {
+                    const when = new Date(d.savedAt);
+                    const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                    const day = when.toDateString() === new Date().toDateString() ? 'today' : 'yesterday';
+                    const what = [d.subject, d.targetClass, d.term].filter(Boolean).map(esc).join(' · ') || 'Untitled exam';
+                    const n = d.questionCount || 0;
+                    const href = d.slot === 'new' ? 'create-exam.html' : 'create-exam.html?id=' + encodeURIComponent(d.slot);
+                    const status = d.publishFailed ? 'Not published yet' : (d.slot === 'new' ? 'Unfinished exam' : 'Unsaved changes');
+                    return `<a class="unfinished-exam${d.publishFailed ? ' is-warning' : ''}" href="${href}">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+                        <span class="ue-text"><strong>${status}:</strong> ${what} &middot; ${n} question${n === 1 ? '' : 's'} &middot; saved ${day} at ${esc(time)}</span>
+                        <span class="ue-cta">Continue</span>
+                    </a>`;
+                }).join('');
+                box.hidden = false;
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showUnfinishedExams);
+            else showUnfinishedExams();
+        })();
+    </script>
+    <style>
+        .unfinished-exams { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+        .unfinished-exams[hidden] { display: none; }
+        .unfinished-exam {
+            display: flex; align-items: center; gap: 12px; min-height: 44px;
+            padding: 12px 14px; border-radius: 12px; text-decoration: none;
+            background: var(--primary-light, #E8F0FE); color: var(--text-primary, #202124);
+            border: 1px solid rgba(26, 115, 232, 0.25); font-size: 0.9rem; line-height: 1.4;
+        }
+        .unfinished-exam > svg { flex-shrink: 0; color: var(--primary-color, #1A73E8); }
+        .unfinished-exam .ue-text { flex: 1; min-width: 0; }
+        .unfinished-exam .ue-cta { flex-shrink: 0; font-weight: 700; color: var(--primary-color, #1A73E8); }
+        .unfinished-exam:hover { box-shadow: var(--shadow-hover, 0 6px 20px rgba(26,115,232,0.18)); }
+        .unfinished-exam:active { transform: scale(0.99); }
+        .unfinished-exam.is-warning { background: #FEF7E0; border-color: rgba(249, 171, 0, 0.45); }
+        .unfinished-exam.is-warning > svg { color: #B06000; }
+        [data-theme="dark"] .unfinished-exam { background: #1E2D4A; border-color: #2E3347; color: #E8EAED; }
+        [data-theme="dark"] .unfinished-exam.is-warning { background: #3A2F12; border-color: rgba(249, 171, 0, 0.35); }
+        [data-theme="dark"] .unfinished-exam.is-warning > svg { color: #F9AB00; }
+    </style>
     <script>
         // Global Flag Helper
         window.countActiveFlags = function (flagsObj) {
