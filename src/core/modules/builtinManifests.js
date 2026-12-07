@@ -8,9 +8,10 @@ import admissionsManifest from '../../modules/admissions/manifest.js';
 import feesManifest from '../../modules/fees/manifest.js';
 import feedManifest from '../../modules/feed/manifest.js';
 import voiceEntryManifest from '../../modules/voice_entry/manifest.js';
+import studentRecordsManifest from '../../modules/student_records/manifest.js';
 
 export function getBuiltinModuleManifests() {
-    return [cbtManifest, attendanceManifest, questionBankManifest, reportCardsManifest, homeworkManifest, broadsheetManifest, admissionsManifest, feesManifest, feedManifest, voiceEntryManifest];
+    return [cbtManifest, attendanceManifest, questionBankManifest, reportCardsManifest, homeworkManifest, broadsheetManifest, admissionsManifest, feesManifest, feedManifest, voiceEntryManifest, studentRecordsManifest];
 }
 
 export default {
