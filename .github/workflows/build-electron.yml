@@ -134,6 +134,12 @@ jobs:
   release:
     name: Release (${{ matrix.client }})
     needs: [plan, build]
+    # Run even when some build jobs failed or were cancelled. GitHub sometimes
+    # can't find a macOS runner and cancels that job after ~15 minutes; without
+    # this, one missing Mac build blocked EVERY release, Windows included.
+    # A client whose Mac build is missing gets its Windows installer now; the
+    # Mac files can be added later with "Run workflow" (same version + client).
+    if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -153,15 +159,26 @@ jobs:
 
       - name: Download this client's installers
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           pattern: installers-${{ matrix.client }}-*
           path: artifacts
           merge-multiple: true
 
       - name: List downloaded files
-        run: ls -R artifacts || echo "(no artifacts for this client)"
+        id: files
+        shell: bash
+        run: |
+          if [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
+            ls -R artifacts
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No installers were built for ${{ matrix.client }} - skipping its release."
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Create release
+        if: steps.files.outputs.any == 'true'
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
