@@ -371,7 +371,8 @@
         .hc-switch-row { width: 100%; max-width: 640px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
             padding: 18px 0; border-bottom: 1px solid var(--border, #E0E0E0); }
         .hc-switch-row strong { display: block; font-size: 1rem; }
-        .hc-switch-row span { display: block; color: var(--text-secondary, #5F6368); font-size: 0.85rem; margin-top: 4px; line-height: 1.45; }
+        .hc-switch-row .hc-desc { display: block; color: var(--text-secondary, #5F6368); font-size: 0.85rem; margin-top: 4px; line-height: 1.45; }
+        .hc-more { display: none; }
         .hc-switch { position: relative; flex: 0 0 auto; width: 52px; height: 30px; border-radius: 30px; border: none; cursor: pointer;
             background: var(--border, #DADCE0); transition: background 0.2s ease; }
         .hc-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
@@ -417,6 +418,18 @@
         @media (max-width: 768px) {
             .hc-admin-top { height: 56px; padding: 0 12px; }
             .hc-admin-body { padding: 20px 16px; }
+            /* Phones: switch on the title's row, description cut to two lines
+               with a More link. The text block's children join the row's grid. */
+            .hc-switch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+            .hc-switch-row > div { display: contents; }
+            .hc-switch-row strong { grid-column: 1; grid-row: 1; }
+            .hc-switch-row .hc-switch { grid-column: 2; grid-row: 1; }
+            .hc-switch-row .hc-desc, .hc-switch-row .hc-more, .hc-switch-row .hc-seg { grid-column: 1 / -1; justify-self: start; }
+            .hc-switch-row .hc-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; }
+            .hc-switch-row.is-open .hc-desc { display: block; -webkit-line-clamp: unset; }
+            .hc-more { display: inline-flex; align-items: center; min-height: 32px; padding: 0; border: none; background: none;
+                color: var(--primary, #1A73E8); font-weight: 700; font-size: 0.85rem; font-family: inherit; cursor: pointer; }
+            .hc-more[hidden] { display: none; }
         }`;
         const style = document.createElement('style');
         style.id = 'hall-check-styles';
@@ -536,7 +549,8 @@
                 <div class="hc-switch-row" data-hc="proctor">
                     <div>
                         <strong>Proctor every exam</strong>
-                        <span>Overrides each exam's own setting while on. Warn records leaving the exam and warns the student; Strict submits the exam the second time they leave. Turn it off and every exam goes back to what its teacher chose.</span>
+                        <span class="hc-desc">Overrides each exam's own setting while on. Warn records leaving the exam and warns the student; Strict submits the exam the second time they leave. Turn it off and every exam goes back to what its teacher chose.</span>
+                        <button type="button" class="hc-more" data-hc="more" aria-expanded="false">More</button>
                         <div class="hc-seg" role="group" aria-label="Proctoring mode" data-hc="mode">
                             <button type="button" data-mode="warn" aria-pressed="true">Warn</button>
                             <button type="button" data-mode="strict" aria-pressed="false">Strict</button>
@@ -549,7 +563,8 @@
                 <div class="hc-switch-row">
                     <div>
                         <strong>Require hall code during exams</strong>
-                        <span>Every student taking an exam is asked for the code at the same time, every 15&ndash;25 minutes. Online students who don't enter it within 5 minutes have their exam submitted and need a retake. Computers without internet are paused until you unlock them.</span>
+                        <span class="hc-desc">Every student taking an exam is asked for the code at the same time, every 15&ndash;25 minutes. Online students who don't enter it within 5 minutes have their exam submitted and need a retake. Computers without internet are paused until you unlock them.</span>
+                        <button type="button" class="hc-more" data-hc="more" aria-expanded="false">More</button>
                     </div>
                     <button type="button" class="hc-switch" role="switch" aria-checked="false" data-hc="switch" aria-label="Require hall code during exams"></button>
                 </div>
@@ -572,6 +587,20 @@
         } catch (e) { /* ignore */ }
 
         el.querySelector('[data-hc="close"]').onclick = closeAdminPanel;
+        // Phones only (the link is hidden on wider screens): expand a clipped
+        // description. Hidden when the text already fits in two lines.
+        el.querySelectorAll('[data-hc="more"]').forEach((btn) => {
+            const row = btn.closest('.hc-switch-row');
+            const desc = row.querySelector('.hc-desc');
+            btn.onclick = () => {
+                const open = row.classList.toggle('is-open');
+                btn.textContent = open ? 'Less' : 'More';
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            };
+            requestAnimationFrame(() => {
+                if (getComputedStyle(btn).display !== 'none' && desc.scrollHeight <= desc.clientHeight + 1) btn.hidden = true;
+            });
+        });
         el.querySelector('[data-hc="full"]').onclick = () => {
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
             else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
