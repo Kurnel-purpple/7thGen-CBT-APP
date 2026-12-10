@@ -1935,6 +1935,13 @@
                     <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
                     <span class="sidebar-nav-label">Prepare Exams</span>
                 </button>
+                <!-- Exam Security: the hall code students must enter during exams,
+                     and the school-wide proctoring switch. Opens full screen so
+                     the code can go straight onto a projector. -->
+                <button class="sidebar-nav-item" data-module="cbt" onclick="HallCheck.openAdminPanel(); closeSidebarMobile();" title="Hall code and school-wide proctoring for every exam">
+                    <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                    <span class="sidebar-nav-label">Exam Security</span>
+                </button>
                 <!-- Term Dates now lives under Settings, alongside the report
                      card design — one place for everything configurable. -->
                 <button class="sidebar-nav-item" onclick="openSettings(); closeSidebarMobile();" title="School-wide configuration">
@@ -2321,6 +2328,17 @@
                             <span class="settings-row-text">
                                 <span class="settings-row-title">Term Dates</span>
                                 <span class="settings-row-desc">Each term's start and end date. Used to pre-select the current term everywhere &mdash; exams, report cards, broadsheets, attendance.</span>
+                            </span>
+                            <span class="settings-row-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg></span>
+                        </button>
+
+                        <button type="button" class="settings-row" data-module="cbt" onclick="HallCheck.openAdminPanel()">
+                            <span class="settings-row-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                            </span>
+                            <span class="settings-row-text">
+                                <span class="settings-row-title">Exam Security</span>
+                                <span class="settings-row-desc">Proctor every exam at once, and the hall code: students enter a code shown here every 15&ndash;25 minutes, so nobody can finish an exam outside the hall.</span>
                             </span>
                             <span class="settings-row-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg></span>
                         </button>
@@ -3334,6 +3352,7 @@
     <script src="../core/shared/schoolTheme.js"></script>
     <script src="../js/dataService.js"></script>
     <script src="../modules/cbt/js/cbtDataService.js"></script>
+    <script src="../modules/cbt/js/hallCheck.js"></script>
     <script src="../modules/report_cards/js/reportCardDataService.js"></script>
     <script src="../modules/report_cards/js/reportCardTemplate.js"></script>
     <script src="../js/auth.js"></script>
@@ -5608,12 +5627,14 @@
             const breached = (results || []).filter(r => r.flags && r.flags._proctor && r.flags._proctor.breached);
             let breachHtml = '';
             if (breached.length > 0) {
-                breachHtml += `<h4 style="margin: 0 0 8px; font-size: 0.9rem;">Auto-submitted (proctoring)</h4>`;
+                breachHtml += `<h4 style="margin: 0 0 8px; font-size: 0.9rem;">Auto-submitted (proctoring / hall code)</h4>`;
                 breachHtml += breached.map(r => {
                     const p = r.flags._proctor;
                     const sid = r.studentId || r.student_id;
                     const when = p.at ? new Date(p.at).toLocaleString() : 'unknown time';
-                    const why = p.reason === 'left_page' ? 'closed or left the page'
+                    const isHall = p.reason === 'hall_code';
+                    const why = isHall ? "didn't enter the hall code in time"
+                        : p.reason === 'left_page' ? 'closed or left the page'
                         : p.reason === 'back_button' ? 'left using the back button'
                         : p.reason === 'lost_focus' ? 'switched to another window'
                         : 'minimised or switched away';
@@ -5625,7 +5646,7 @@
                         <div style="flex: 1;">
                             <div style="font-weight: 600;">${r.studentName || sid}</div>
                             <div style="font-size: 0.8rem; color: var(--light-text);">
-                                ${why} &middot; ${when} &middot; ${p.strikes || 1} strike(s) &middot; ${left}
+                                ${why} &middot; ${when}${isHall ? '' : ` &middot; ${p.strikes || 1} strike(s)`} &middot; ${left}
                             </div>
                         </div>
                         <button class="btn btn-outline" style="padding: 4px 8px; font-size: 0.8rem;" onclick="grantRetake('${sid}')">Grant Retake</button>

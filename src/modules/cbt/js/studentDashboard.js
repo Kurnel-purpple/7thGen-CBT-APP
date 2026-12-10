@@ -54,6 +54,14 @@ const studentDashboard = {
             }
         } catch (_) { /* offline / permission — use cached class */ }
 
+        // Keep a copy of the school's hall-check setting on this device, so an
+        // exam started later without internet still runs the checks.
+        // Same for the school-wide proctoring switch.
+        if (window.HallCheck) {
+            HallCheck.loadSetting().catch(() => { /* keep the old copy */ });
+            HallCheck.loadProctoringPolicy().catch(() => { /* keep the old copy */ });
+        }
+
         // Promotion context for the exam list. Old results (before class
         // snapshots existed) can't tell us WHICH class's version of an exam
         // they were for — but if this student was promoted, any attempt

@@ -3093,12 +3093,14 @@
             const breached = (results || []).filter(r => r.flags && r.flags._proctor && r.flags._proctor.breached);
             let breachHtml = '';
             if (breached.length > 0) {
-                breachHtml += `<h4 style="margin: 0 0 8px; font-size: 0.9rem;">Auto-submitted (proctoring)</h4>`;
+                breachHtml += `<h4 style="margin: 0 0 8px; font-size: 0.9rem;">Auto-submitted (proctoring / hall code)</h4>`;
                 breachHtml += breached.map(r => {
                     const p = r.flags._proctor;
                     const sid = r.studentId || r.student_id;
                     const when = p.at ? new Date(p.at).toLocaleString() : 'unknown time';
-                    const why = p.reason === 'left_page' ? 'closed or left the page'
+                    const isHall = p.reason === 'hall_code';
+                    const why = isHall ? "didn't enter the hall code in time"
+                        : p.reason === 'left_page' ? 'closed or left the page'
                         : p.reason === 'back_button' ? 'left using the back button'
                         : p.reason === 'lost_focus' ? 'switched to another window'
                         : 'minimised or switched away';
@@ -3110,7 +3112,7 @@
                         <div style="flex: 1;">
                             <div style="font-weight: 600;">${nameFor(sid)}</div>
                             <div style="font-size: 0.8rem; color: var(--light-text);">
-                                ${why} &middot; ${when} &middot; ${p.strikes || 1} strike(s) &middot; ${left}
+                                ${why} &middot; ${when}${isHall ? '' : ` &middot; ${p.strikes || 1} strike(s)`} &middot; ${left}
                             </div>
                         </div>
                         <button class="btn btn-outline" style="padding: 4px 8px; font-size: 0.8rem;" onclick="grantRetake('${sid}')">Grant Retake</button>

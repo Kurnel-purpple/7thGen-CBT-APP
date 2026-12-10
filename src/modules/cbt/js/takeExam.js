@@ -358,6 +358,10 @@ const takeExam = {
                 if (await takeExam._blockIfBreached(session)) return;
             }
 
+            // The admin's school-wide proctoring switch overrides the exam's own
+            // setting while it is on (Settings > Exam Security).
+            await takeExam._applySchoolProctoring();
+
             takeExam.renderHeader();
             takeExam.setupPalette();
             // V2E: Now that palette buttons exist, mark restored answered/flagged questions
@@ -367,6 +371,7 @@ const takeExam = {
             takeExam.renderAllQuestions();
             takeExam.startTimer();
             takeExam._startProctoring();
+            takeExam._startHallCheck();
 
             // Listeners
             document.getElementById('submit-btn').onclick = takeExam.showSubmitModal;
@@ -1237,6 +1242,11 @@ const takeExam = {
         const examId = takeExam.exam.id;
         const userId = takeExam.user.id;
 
+        // The hall-check schedule/lock for this attempt goes with it. Only ever
+        // reached once the submission is stored (server or offline queue), so a
+        // student can't clear a lock by failing a submit.
+        if (window.HallCheck) HallCheck.clearState(examId, userId);
+
         // Clear localStorage
         try {
             localStorage.removeItem(`cbt_progress_${examId}_${userId}`);
@@ -1319,9 +1329,12 @@ const takeExam = {
             await takeExam._syncLocalBreach(localBreach);
         }
 
+        const why = breach.reason === 'hall_code'
+            ? 'the hall code was not entered in time'
+            : 'it was closed or left during the attempt';
         takeExam.showAlert(
             'Exam Closed',
-            'This exam was submitted automatically because it was closed or left during the attempt.\n\n' +
+            'This exam was submitted automatically because ' + why + '.\n\n' +
             'You cannot continue it. If you believe this was a mistake, ask your teacher — ' +
             'they can grant you a retake.',
             () => { window.location.href = takeExam._exitUrl(); }
@@ -1383,6 +1396,73 @@ const takeExam = {
                 : 'This exam is proctored and that has been recorded for your teacher.\n\n' +
                   'Please stay on this page until you have submitted your answers.'
         );
+    },
+
+    /**
+     * Hall check (hallCheck.js): when the school's admin has it on, every
+     * student in the school is asked for the same hall code at the same time,
+     * every 15–25 minutes. School-wide, so it applies to every exam.
+     * Entrance exams are left out: applicants sit those from home.
+     *
+     * Not entering it within the 5 minutes forfeits the attempt through the
+     * proctoring route on purpose: _breachInfo makes submit() stamp
+     * flags._proctor.breached, which already (a) keeps the answers, (b) stops
+     * the student re-entering, (c) can't be cleared by the student (server
+     * guard), and (d) puts them on the Grant Retake list for the teacher and
+     * the admin, who resume them where they stopped.
+     */
+    _startHallCheck: () => {
+        if (!window.HallCheck) return;
+        if (takeExam.mode === 'resolve' || takeExam.isAdmission) return;
+        if (!takeExam.user || takeExam.user.role !== 'student') return;
+        HallCheck.startForExam({
+            examId: takeExam.exam.id,
+            userId: takeExam.user.id,
+            onForfeit: (info) => {
+                if (takeExam._isSubmitting) return;
+                takeExam._breachInfo = {
+                    reason: 'hall_code',
+                    strikes: 0,
+                    remainingSeconds: takeExam.timer ? takeExam.timer.remainingSeconds : null,
+                    events: info.events || []
+                };
+                takeExam.showNotice(
+                    'The hall code was not entered in time. Your answers are being submitted.',
+                    'error'
+                );
+                takeExam.submit();
+            }
+        })
+            .then((on) => { if (on) console.log('🛡️ Hall check: on for this school'); })
+            .catch((e) => console.warn('[HallCheck] could not start:', e));
+    },
+
+    // Submit took the hall check down. If nothing was stored and there is still
+    // time on the clock, the student is back in the paper, so the checks come
+    // back too — unless this submit WAS the forfeit, which would only loop.
+    _resumeHallCheckAfterFailedSubmit: () => {
+        if (takeExam._breachInfo && takeExam._breachInfo.reason === 'hall_code') return;
+        const left = takeExam.timer ? takeExam.timer.remainingSeconds : 0;
+        if (left > 0) takeExam._startHallCheck();
+    },
+
+    /**
+     * School-wide proctoring (hallCheck.js, app_settings "proctoring_policy").
+     * While the admin has it on, every exam runs in the admin's mode whatever
+     * its teacher chose; while off, the exam's own setting stands. Waits at
+     * most 3 s for the server, then uses this device's last copy.
+     */
+    _applySchoolProctoring: async () => {
+        if (!window.HallCheck || takeExam.mode === 'resolve' || takeExam.isAdmission) return;
+        try {
+            const policy = await HallCheck.loadProctoringPolicy(3000);
+            if (policy.enabled && takeExam.exam) {
+                console.log('🛡️ School-wide proctoring on: ' + policy.mode);
+                takeExam.exam.proctoring = policy.mode;
+            }
+        } catch (e) {
+            console.warn('[Proctor] could not read the school policy:', e);
+        }
     },
 
     _startProctoring: () => {
@@ -1714,6 +1794,10 @@ const takeExam = {
         // Unconditional: this window may have been locked by an earlier load of
         // the exam page, and an unlock nobody needed costs nothing.
         if (window.ExamKiosk) ExamKiosk.release();
+        // Take any hall-check box down so the result screen isn't hidden behind
+        // it (time can run out while a student is locked). Its record goes into
+        // the result's flags below.
+        if (window.HallCheck) HallCheck.stop();
 
         // Disable submit button and show loading state
         const submitBtn = document.getElementById('submit-btn');
@@ -1909,6 +1993,11 @@ const takeExam = {
             };
         }
 
+        // Hall check record: how often the student was asked, missed or got
+        // locked out — so a teacher can see it alongside the score.
+        const hallSummary = window.HallCheck ? HallCheck.summary() : null;
+        if (hallSummary) finalFlags._hallCheck = hallSummary;
+
         const resultData = {
             examId: takeExam.exam.id,
             studentId: takeExam.user.id,
@@ -2036,6 +2125,7 @@ const takeExam = {
                     // that is the student's only remaining copy of their answers.
                     console.error('Failed to queue offline submission:', queueErr);
                     takeExam._isSubmitting = false;
+                    takeExam._resumeHallCheckAfterFailedSubmit();
                     const btn = document.getElementById('submit-btn');
                     if (btn) {
                         btn.disabled = false;
@@ -2062,6 +2152,7 @@ const takeExam = {
 
             // Re-enable button on error so user can retry
             takeExam._isSubmitting = false;
+            takeExam._resumeHallCheckAfterFailedSubmit();
             const submitBtn = document.getElementById('submit-btn');
             if (submitBtn) {
                 submitBtn.disabled = false;
