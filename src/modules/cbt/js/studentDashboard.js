@@ -17,6 +17,43 @@ const studentDashboard = {
         return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
+    // --- Returned (rejected) submissions -------------------------------
+    // A teacher can reject a submitted exam (teacher dashboard, green dot).
+    // The submission is deleted, so the exam is simply available again; the
+    // reason lives in result_rejections, readable by this student only.
+    // Read once when the dashboard opens and again only when a submitted
+    // exam disappears from the results — not on every 2-minute refresh.
+    rejections: {},
+
+    _rejectionFor(examId) {
+        return (studentDashboard.rejections && studentDashboard.rejections[examId]) || null;
+    },
+
+    _rejectionsCacheKey() {
+        return 'cbt_rejections_' + (studentDashboard.user ? studentDashboard.user.id : '');
+    },
+
+    _loadRejections: async () => {
+        const uid = studentDashboard.user && studentDashboard.user.id;
+        if (!uid || navigator.onLine === false || !dataService.pb) return;
+        try {
+            const list = await dataService.pb.collection('result_rejections').getList(1, 50, {
+                filter: `student_id = "${uid}"`,
+                sort: '-created',
+                fields: 'exam_id,reason,rejected_by_name,created',
+                requestKey: null
+            });
+            const map = {};
+            list.items.forEach(r => { if (!map[r.exam_id]) map[r.exam_id] = r; });
+            const changed = JSON.stringify(map) !== JSON.stringify(studentDashboard.rejections || {});
+            studentDashboard.rejections = map;
+            try { localStorage.setItem(studentDashboard._rejectionsCacheKey(), JSON.stringify(map)); } catch (_) { /* ignore */ }
+            if (changed) studentDashboard.renderAvailable();
+        } catch (e) {
+            // Offline, or the server doesn't have the collection yet — no notice.
+        }
+    },
+
     init: async () => {
         // If module guard blocked this page, skip all CBT runtime
         if (window.__cbtBlocked) return;
@@ -57,8 +94,10 @@ const studentDashboard = {
         // Keep a copy of the school's hall-check setting on this device, so an
         // exam started later without internet still runs the checks.
         // Same for the school-wide proctoring switch.
+        // Also downloads the offline fingerprints of the start and unlock codes
+        // when the school uses them (once every few hours per device).
         if (window.HallCheck) {
-            HallCheck.loadSetting().catch(() => { /* keep the old copy */ });
+            (HallCheck.prefetch || HallCheck.loadSetting)().catch(() => { /* keep the old copy */ });
             HallCheck.loadProctoringPolicy().catch(() => { /* keep the old copy */ });
         }
 
@@ -494,11 +533,15 @@ const studentDashboard = {
         studentDashboard.results = [...mappedPending, ...serverResults];
 
         studentDashboard.exams = exams;
+        try {
+            studentDashboard.rejections = JSON.parse(localStorage.getItem(studentDashboard._rejectionsCacheKey()) || '{}') || {};
+        } catch (_) { studentDashboard.rejections = {}; }
         studentDashboard.populateSubjectFilters();
         studentDashboard.renderAvailable();
         studentDashboard.renderResolved();
 
         studentDashboard.renderCompleted();
+        studentDashboard._loadRejections();
 
         // --- Background refresh function (reused for initial + periodic + visibility) ---
         const backgroundRefresh = async () => {
@@ -556,8 +599,15 @@ const studentDashboard = {
                 // Re-fetch pending submissions so they're not stale
                 const freshMappedPending = await studentDashboard._loadMyPendingResults(userId);
 
+                // A submitted exam that is no longer in the results was most
+                // likely returned by a teacher — fetch the reason.
+                const freshIds = new Set(freshResults.map(r => String(r.examId)));
+                const vanished = studentDashboard.results.some(r =>
+                    r.status !== 'in-progress' && !r.isPending && !freshIds.has(String(r.examId)));
+
                 // Update UI with fresh data
                 studentDashboard.results = [...freshMappedPending, ...freshResults];
+                if (vanished) studentDashboard._loadRejections();
                 studentDashboard.exams = freshExams;
 
                 studentDashboard.populateSubjectFilters();
@@ -1028,6 +1078,12 @@ const studentDashboard = {
             }
 
             const qCount = exam.questionCount || 0;
+            // A teacher rejected the last submission: the exam is back as new.
+            const returned = studentDashboard._rejectionFor(exam.id);
+            if (returned && !isInProgress && !isScheduled) {
+                iconBg = '#E37400';
+                iconLabel = 'R';
+            }
 
             return `
             <div class="exam-list-item ${isScheduled && !isInProgress ? 'scheduled' : ''}" data-exam-id="${exam.id}" onclick="studentDashboard.selectExam('${exam.id}', 'available')">
@@ -1037,7 +1093,7 @@ const studentDashboard = {
                 <div class="exam-list-info" style="flex:1; min-width:0;">
                     <div class="exam-list-title" style="font-size:1.05rem; font-weight:800; color:var(--text-color);">${studentDashboard._escapeHtml(exam.subject)}</div>
                     <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div class="exam-list-subtitle" style="font-size:0.78rem; color:var(--light-text); font-weight:400;">${studentDashboard._escapeHtml(exam.title)}${isInProgress ? ' · In Progress' : ''}</div>
+                        <div class="exam-list-subtitle" style="font-size:0.78rem; color:var(--light-text); font-weight:400;">${studentDashboard._escapeHtml(exam.title)}${isInProgress ? ' · In Progress' : returned ? ' · <span style="color:#E37400; font-weight:700;">Returned — take it again</span>' : ''}</div>
                         <div style="font-size:0.72rem; color:var(--light-text); white-space:nowrap; margin-left:8px;">${qCount} Qs · ${exam.duration}m</div>
                     </div>
                     ${scheduleInfo ? '<div style="margin-top:2px;">' + scheduleInfo + '</div>' : ''}
@@ -1265,12 +1321,28 @@ const studentDashboard = {
                 `;
             }
 
+            // Why a teacher returned the last submission (result_rejections).
+            let returnedHtml = '';
+            const returned = tab === 'available' ? studentDashboard._rejectionFor(exam.id) : null;
+            if (returned) {
+                const by = returned.rejected_by_name ? ` by ${studentDashboard._escapeHtml(returned.rejected_by_name)}` : '';
+                const when = returned.created ? ` on ${Utils.formatDate(returned.created)}` : '';
+                returnedHtml = `
+                    <div role="note" style="background: rgba(227, 116, 0, 0.1); border-left: 4px solid #E37400; padding: 14px 16px; border-radius: 8px; margin-bottom: 20px;">
+                        <div style="font-weight: 800; color: #E37400; margin-bottom: 6px;">Your submission was returned</div>
+                        <div style="color: var(--text-color); line-height: 1.6;">${studentDashboard._escapeHtml(returned.reason)}</div>
+                        <div style="color: var(--light-text); font-size: 0.82rem; margin-top: 8px;">Returned${by}${when}. Your previous answers and score were removed &mdash; take the exam again from the start.</div>
+                    </div>`;
+            }
+
             centerContent.innerHTML = `
                 <div class="exam-detail-header">
                     <h2 class="exam-detail-title" style="font-size:1.5rem; font-weight:800;">${studentDashboard._escapeHtml(exam.subject)}</h2>
                     <span class="exam-detail-breadcrumb">${studentDashboard._escapeHtml(exam.title)} · ${studentDashboard._escapeHtml(exam.targetClass || 'All Classes')}</span>
                 </div>
                 <div class="exam-detail-divider"></div>
+
+                ${returnedHtml}
 
                 ${customInstructionsHtml}
 

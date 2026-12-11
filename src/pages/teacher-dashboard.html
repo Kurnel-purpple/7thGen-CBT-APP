@@ -1033,6 +1033,60 @@
         </div>
     </div>
 
+    <!-- Submitted Students Modal (green dot) — reject a submission -->
+    <div id="submitted-students-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="submitted-modal-heading"
+        style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 3000;"
+        onclick="if (event.target === this) closeSubmittedStudentsModal()">
+        <div class="submitted-modal-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                <h3 id="submitted-modal-heading" style="margin: 0; color: var(--text-color); display: flex; align-items: center; gap: 8px;">
+                    <span class="dot dot-green" aria-hidden="true"></span> Submitted
+                </h3>
+                <button type="button" class="submitted-close" aria-label="Close" onclick="closeSubmittedStudentsModal()">&times;</button>
+            </div>
+            <p id="submitted-exam-title" style="font-size: 0.9rem; color: var(--light-text); margin: 6px 0 4px;"></p>
+            <p style="font-size: 0.82rem; color: var(--light-text); margin: 0 0 12px; line-height: 1.5;">Rejecting a submission deletes it. The exam goes back to that student as a new exam to take again from the start, with your reason shown to them.</p>
+            <input type="search" id="submitted-search" class="submitted-search" placeholder="Search students" aria-label="Search students" oninput="filterSubmittedStudents(this.value)">
+            <div id="submitted-students-list" class="submitted-list">
+                <p>Loading...</p>
+            </div>
+        </div>
+    </div>
+    <style>
+        .tab-dot.is-clickable { cursor: pointer; border-radius: 10px; }
+        .tab-dot.is-clickable:hover { background: var(--primary-light, rgba(26,115,232,0.08)); }
+        .submitted-modal-card { background: var(--card-bg); padding: 20px; border-radius: 16px; width: 92%; max-width: 560px; max-height: 84vh;
+            display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.18); }
+        .submitted-close { width: 40px; height: 40px; border: none; background: none; border-radius: 50%; font-size: 1.5rem; line-height: 1;
+            color: var(--light-text); cursor: pointer; }
+        .submitted-close:hover { background: var(--inner-bg); }
+        .submitted-search { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 16px; border-radius: 50px;
+            border: 1px solid var(--border-color); background: var(--inner-bg); color: var(--text-color); font: inherit; margin-bottom: 10px; }
+        .submitted-list { overflow-y: auto; flex: 1; min-height: 80px; }
+        .submitted-row { padding: 12px 4px; border-bottom: 1px solid var(--border-color); }
+        .submitted-row-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .submitted-name { font-weight: 700; color: var(--text-color); }
+        .submitted-meta { font-size: 0.8rem; color: var(--light-text); margin-top: 2px; }
+        .submitted-score { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .submitted-reject { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: #EA4335;
+            background: none; border: none; cursor: pointer; padding: 4px 0; min-height: 44px; font-family: inherit; white-space: nowrap; }
+        .submitted-reject:hover { opacity: 0.75; }
+        .submitted-reject svg { width: 16px; height: 16px; }
+        .submitted-form { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .submitted-form textarea { width: 100%; box-sizing: border-box; min-height: 72px; padding: 10px 12px; border-radius: 10px;
+            border: 1px solid var(--border-color); background: var(--inner-bg); color: var(--text-color); font: inherit; resize: vertical; }
+        .submitted-form-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+        .submitted-form-actions .btn-danger-pill { background: #EA4335; color: #fff; border: none; border-radius: 50px; padding: 0 18px; min-height: 40px;
+            font-weight: 700; cursor: pointer; font-family: inherit; }
+        .submitted-form-actions .btn-danger-pill[disabled] { opacity: 0.6; cursor: default; }
+        .submitted-form-actions .btn-plain { background: none; border: none; color: var(--light-text); font-weight: 700; cursor: pointer;
+            min-height: 40px; padding: 0 8px; font-family: inherit; }
+        .submitted-err { color: #EA4335; font-size: 0.85rem; font-weight: 700; }
+        @media (max-width: 768px) {
+            .submitted-modal-card { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; }
+        }
+    </style>
+
     <!-- Edit Question Modal (Mini) -->
     <div id="edit-question-modal" class="modal" style="z-index: 2200;">
         <div class="modal-content"
@@ -2929,6 +2983,137 @@
             currentPendingExamId = null;
         };
 
+        // --- Submitted Students Modal (green dot) ---
+        // Lists every finished attempt for the exam; the teacher can reject one.
+        // Rejecting goes through POST /api/cbt/results/reject (teachers can't
+        // delete results directly): the submission is deleted, the reason is
+        // stored for the student, and the exam comes back to them as new.
+        let currentSubmittedExamId = null;
+        const escSubmitted = (s) => String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const trashSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+
+        window.openSubmittedStudentsModal = async (examId) => {
+            currentSubmittedExamId = examId;
+            const modal = document.getElementById('submitted-students-modal');
+            const list = document.getElementById('submitted-students-list');
+            const titleEl = document.getElementById('submitted-exam-title');
+            const search = document.getElementById('submitted-search');
+            modal.style.display = 'flex';
+            search.value = '';
+            list.innerHTML = '<p style="color: var(--light-text);">Loading submissions...</p>';
+
+            try {
+                const [exam, results] = await Promise.all([
+                    dataService.getExamById(examId),
+                    dataService.getResults({ examId, forceRefresh: true })
+                ]);
+                if (currentSubmittedExamId !== examId) return;
+                titleEl.textContent = exam ? exam.title : '';
+
+                const done = results.filter(r => {
+                    if (dataService.isSupersededResult && dataService.isSupersededResult(r)) return false;
+                    const breached = !!(r.flags && r.flags._proctor && r.flags._proctor.breached);
+                    return r.status === 'completed' || breached;
+                }).sort((a, b) => String(a.studentName || '').localeCompare(String(b.studentName || '')));
+
+                if (done.length === 0) {
+                    list.innerHTML = '<p style="color: var(--light-text); text-align: center; padding: 20px;">No submissions for this exam yet.</p>';
+                    return;
+                }
+
+                list.innerHTML = done.map(r => {
+                    const name = r.studentName || 'Unknown Student';
+                    const when = r.submittedAt
+                        ? new Date(r.submittedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        : 'Unknown time';
+                    const score = Number(r.score);
+                    const passed = Number.isFinite(score) && score >= (Number(r.passScore) || 50);
+                    const proctor = r.flags && r.flags._proctor;
+                    const auto = proctor && proctor.breached
+                        ? (proctor.reason === 'hall_code' ? ' · Auto-submitted (hall code)' : ' · Auto-submitted (proctoring)')
+                        : '';
+                    return `
+                    <div class="submitted-row" data-result-id="${escSubmitted(r.id)}" data-name="${escSubmitted(name.toLowerCase())}">
+                        <div class="submitted-row-main">
+                            <div style="min-width: 0;">
+                                <div class="submitted-name">${escSubmitted(name)}</div>
+                                <div class="submitted-meta">Submitted ${escSubmitted(when)}${escSubmitted(auto)}</div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 16px;">
+                                <span class="submitted-score" style="color: ${passed ? 'var(--success-color)' : 'var(--accent-color)'};">${Number.isFinite(score) ? Math.round(score) + '%' : '—'}</span>
+                                <button type="button" class="submitted-reject" onclick="showRejectForm('${escSubmitted(r.id)}')">${trashSvg} Reject</button>
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) {
+                console.error('Error loading submissions:', e);
+                list.innerHTML = '<p style="color: var(--accent-color);">Error loading submissions. Please try again.</p>';
+            }
+        };
+
+        window.filterSubmittedStudents = (q) => {
+            const term = String(q || '').trim().toLowerCase();
+            document.querySelectorAll('#submitted-students-list .submitted-row').forEach(row => {
+                row.style.display = !term || row.dataset.name.includes(term) ? '' : 'none';
+            });
+        };
+
+        window.showRejectForm = (resultId) => {
+            const row = document.querySelector(`#submitted-students-list .submitted-row[data-result-id="${resultId}"]`);
+            if (!row || row.querySelector('.submitted-form')) return;
+            const name = row.querySelector('.submitted-name').textContent;
+            const form = document.createElement('form');
+            form.className = 'submitted-form';
+            form.noValidate = true;
+            form.innerHTML = `
+                <label style="font-size: 0.85rem; font-weight: 700; color: var(--text-color);" for="reject-reason-${resultId}">Reason ${escSubmitted(name)} will see</label>
+                <textarea id="reject-reason-${resultId}" maxlength="500" placeholder="e.g. You left the exam hall during the exam."></textarea>
+                <div class="submitted-err" aria-live="polite"></div>
+                <div class="submitted-form-actions">
+                    <button type="button" class="btn-plain" data-act="cancel">Cancel</button>
+                    <button type="submit" class="btn-danger-pill">Reject submission</button>
+                </div>`;
+            row.appendChild(form);
+            const ta = form.querySelector('textarea');
+            const err = form.querySelector('.submitted-err');
+            const submit = form.querySelector('[type="submit"]');
+            ta.focus();
+            form.querySelector('[data-act="cancel"]').onclick = () => form.remove();
+            form.onsubmit = async (e) => {
+                e.preventDefault();
+                const reason = ta.value.trim();
+                if (reason.length < 3) { err.textContent = 'Write the reason the student will see.'; ta.focus(); return; }
+                submit.disabled = true;
+                submit.textContent = 'Rejecting…';
+                err.textContent = '';
+                try {
+                    await dataService.pb.send('/api/cbt/results/reject', { method: 'POST', body: { resultId, reason } });
+                    row.remove();
+                    Utils.showToast(`Submission rejected. ${name} will see the exam again.`, 'success');
+                    const list = document.getElementById('submitted-students-list');
+                    if (list && !list.querySelector('.submitted-row')) {
+                        list.innerHTML = '<p style="color: var(--light-text); text-align: center; padding: 20px;">No submissions for this exam yet.</p>';
+                    }
+                    if (typeof loadDashboardData === 'function') loadDashboardData();
+                } catch (ex) {
+                    console.error('Reject failed:', ex);
+                    const msg = (ex && ex.response && ex.response.message) || (ex && ex.message) || 'Please try again.';
+                    err.textContent = (ex && ex.status === 404 && /\/api\/cbt\/results\/reject/.test(String(ex.url || '')))
+                        ? 'Rejecting needs the latest server update. Ask your administrator.'
+                        : 'Could not reject: ' + msg;
+                    submit.disabled = false;
+                    submit.textContent = 'Reject submission';
+                }
+            };
+        };
+
+        window.closeSubmittedStudentsModal = () => {
+            document.getElementById('submitted-students-modal').style.display = 'none';
+            currentSubmittedExamId = null;
+        };
+
         window.grantRetake = async (resultId, studentName) => {
             const confirmed = await Utils.showConfirm(
                 'Grant Retake',
@@ -3503,7 +3688,7 @@
                         <div class="folder-icon"></div>
                         <span class="tab-title">${exam.title}</span>
                         <div class="tab-dots">
-                            <span class="tab-dot" title="Completed"><span class="dot dot-green"></span>${greenCount}</span>
+                            <span class="tab-dot is-clickable" title="Submitted - Click to review or reject" role="button" tabindex="0" onclick="event.stopPropagation(); openSubmittedStudentsModal('${exam.id}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); openSubmittedStudentsModal('${exam.id}'); }"><span class="dot dot-green"></span>${greenCount}</span>
                             <span class="tab-dot" title="In Progress - Click to manage" style="cursor:pointer;" onclick="event.stopPropagation(); openPendingStudentsModal('${exam.id}')"><span class="dot dot-yellow"></span>${yellowCount}</span>
                             <span class="tab-dot" title="Flagged - Click to review" style="cursor:pointer;" onclick="event.stopPropagation(); openFlagReviewModalForExam('${exam.id}')"><span class="dot dot-red"></span>${redCount}</span>
                         </div>

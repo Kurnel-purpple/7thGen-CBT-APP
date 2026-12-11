@@ -356,6 +356,13 @@ const takeExam = {
             if (takeExam.mode !== 'resolve') {
                 const session = await dataService.startExamSession(examId, user.id, user.name);
                 if (await takeExam._blockIfBreached(session)) return;
+                // Fresh attempt but this device restored answers: if a teacher
+                // rejected the last submission, those answers belong to it and
+                // the student starts from scratch. One request, and only in this
+                // rare case (a normal submit already clears the saved answers).
+                if (session && session.existed === false && Object.keys(takeExam.answers || {}).length) {
+                    await takeExam._dropRejectedProgress();
+                }
             }
 
             // The admin's school-wide proctoring switch overrides the exam's own
@@ -369,6 +376,9 @@ const takeExam = {
                 takeExam.exam.questions.forEach((q, i) => takeExam.updatePaletteBtn(i));
             }
             takeExam.renderAllQuestions();
+            // Start code (Exam Security): asked every time the paper opens,
+            // and the timer only starts once it is accepted.
+            await takeExam._requireStartCode();
             takeExam.startTimer();
             takeExam._startProctoring();
             takeExam._startHallCheck();
@@ -1237,6 +1247,24 @@ const takeExam = {
     },
 
     // V2E: Clear all local progress stores after submission
+    _dropRejectedProgress: async () => {
+        try {
+            const list = await dataService.pb.collection('result_rejections').getList(1, 1, {
+                filter: `student_id = "${takeExam.user.id}" && exam_id = "${takeExam.exam.id}"`,
+                fields: 'id',
+                requestKey: null
+            });
+            if (!list.items.length) return;
+            console.log('[Reject] previous submission was returned — starting from scratch');
+            await takeExam._clearProgress();
+            takeExam.answers = {};
+            takeExam.flagged = {};
+            takeExam.currentQuestionIndex = 0;
+        } catch (e) {
+            // Offline or no such collection yet: keep what was restored.
+        }
+    },
+
     _clearProgress: async () => {
         if (!takeExam.exam || !takeExam.user) return;
         const examId = takeExam.exam.id;
@@ -1295,10 +1323,25 @@ const takeExam = {
      * @returns {Promise<boolean>} true when entry was refused and init must stop
      */
     _blockIfBreached: async (session) => {
-        if (!window.ProctorWatcher) return false;
-
         const examId = takeExam.exam.id;
         const userId = takeExam.user.id;
+
+        // The server confirmed there is no attempt row at all, so this is a
+        // fresh attempt: a first start, or a submission the teacher rejected
+        // (result_reject.pb.js deletes it). Any breach marker or hall-check
+        // state on this device belongs to an attempt that no longer exists.
+        // Students cannot delete result rows, so this can't be used to escape
+        // a lock.
+        if (session && session.existed === false) {
+            if (window.ProctorWatcher) {
+                ProctorWatcher.clearLocalBreach(examId, userId);
+                ProctorWatcher.clearStrikesFor(examId, userId);
+            }
+            if (window.HallCheck) HallCheck.clearState(examId, userId);
+            return false;
+        }
+
+        if (!window.ProctorWatcher) return false;
 
         // A teacher or admin has granted a retake. That clears the server flag;
         // clear this device's copies too, or the student would be locked out by a
@@ -1401,7 +1444,9 @@ const takeExam = {
     /**
      * Hall check (hallCheck.js): when the school's admin has it on, every
      * student in the school is asked for the same hall code at the same time,
-     * every 15–25 minutes. School-wide, so it applies to every exam.
+     * as often as the admin chose (e.g. every 15–25 minutes). School-wide, so
+     * it applies to every exam. Keeps watching while it is off or paused, so
+     * the admin switching it on reaches students already in an exam.
      * Entrance exams are left out: applicants sit those from home.
      *
      * Not entering it within the 5 minutes forfeits the attempt through the
@@ -1433,8 +1478,29 @@ const takeExam = {
                 takeExam.submit();
             }
         })
-            .then((on) => { if (on) console.log('🛡️ Hall check: on for this school'); })
+            .then((on) => console.log(on ? '🛡️ Hall check: on for this school' : '[HallCheck] off or paused — watching for it to be switched on'))
             .catch((e) => console.warn('[HallCheck] could not start:', e));
+    },
+
+    /**
+     * Start code (hallCheck.js): when the admin has it on, the student types
+     * the code on the board each time the exam opens — first start, reload,
+     * reopen. Resolves when accepted (or straight away when it's off), so the
+     * caller starts the timer after it. Same exclusions as the hall check.
+     */
+    _requireStartCode: async () => {
+        if (!window.HallCheck || !HallCheck.requireStartCode) return;
+        if (takeExam.mode === 'resolve' || takeExam.isAdmission) return;
+        if (!takeExam.user || takeExam.user.role !== 'student') return;
+        try {
+            await HallCheck.requireStartCode({
+                examId: takeExam.exam.id,
+                userId: takeExam.user.id,
+                onLeave: () => { window.location.href = takeExam._exitUrl(); }
+            });
+        } catch (e) {
+            console.warn('[HallCheck] start code check failed to load:', e);
+        }
     },
 
     // Submit took the hall check down. If nothing was stored and there is still
