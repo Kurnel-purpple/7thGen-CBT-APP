@@ -123,6 +123,14 @@ const takeExam = {
             return;
         }
 
+        // Already submitted on this computer, still waiting to upload: send it
+        // instead of reopening the paper. Reopening is what used to load the
+        // server's incomplete copy and lose answers.
+        if (!takeExam.isAdmission && takeExam.mode !== 'resolve' &&
+            await takeExam._handleQueuedSubmission(examId, user.id)) {
+            return;
+        }
+
         try {
             let exam = null;
             let isUsingCache = false;
@@ -1265,6 +1273,101 @@ const takeExam = {
         }
     },
 
+    /**
+     * Submission queued on this device, not yet on the server.
+     *
+     * The saved answers used to be deleted here, leaving the queue as the only
+     * full copy. If the student then opened the exam at another computer (or
+     * the queue never got through), the exam loaded the server's incomplete
+     * copy and answers went missing. Now the answers stay until the upload
+     * succeeds (cbtDataService._runPendingSync removes them then), and one
+     * more save pushes the full answers to the server's copy of the attempt.
+     * Entrance tests keep the old behaviour — the admission pages handle them.
+     */
+    _keepProgressWhileQueued: async () => {
+        if (takeExam.isAdmission) return takeExam._clearProgress();
+        if (!takeExam.exam || !takeExam.user) return;
+        // The hall-check state goes, exactly as _clearProgress did.
+        if (window.HallCheck) HallCheck.clearState(takeExam.exam.id, takeExam.user.id);
+        try { await takeExam.saveProgress(); } catch (e) { /* the queue holds them anyway */ }
+        // The paper is finished: stop the 30 s autosave, or it would re-save
+        // the answers on this device after the upload has removed them.
+        if (takeExam.autoSaveInterval) {
+            clearInterval(takeExam.autoSaveInterval);
+            takeExam.autoSaveInterval = null;
+        }
+    },
+
+    /**
+     * Opened an exam whose submission is still queued on this device. Try to
+     * upload it, tell the student, and send them back — never reopen the paper.
+     * @returns {Promise<boolean>} true when handled (init must stop)
+     */
+    _handleQueuedSubmission: async (examId, userId) => {
+        if (!dataService.getQueuedSubmissionFor) return false;
+        let queued = null;
+        try { queued = await dataService.getQueuedSubmissionFor(examId, userId); } catch (e) { return false; }
+        if (!queued) return false;
+
+        let sent = false;
+        if (navigator.onLine && dataService.syncPendingResults) {
+            try {
+                await dataService.syncPendingResults();
+                sent = !(await dataService.getQueuedSubmissionFor(examId, userId));
+            } catch (e) { /* still queued */ }
+        }
+        await Utils.showAlert(
+            sent ? 'Exam Submitted' : 'Already Submitted',
+            sent
+                ? 'Your earlier submission for this exam has now been uploaded. You do not need to take it again.'
+                : 'You already submitted this exam on this computer. It is waiting for the internet and will upload automatically.\n\nStay connected, and do not log out until it shows as submitted.'
+        );
+        window.location.href = takeExam._exitUrl();
+        return true;
+    },
+
+    /**
+     * Result screen after an offline submission: show whether the answers have
+     * reached the server yet. Reads the local queue every 3 s (no network);
+     * the upload itself is done by the pending-sync driver.
+     */
+    _watchUpload: () => {
+        if (takeExam._uploadWatch || !takeExam.exam || !takeExam.user || !dataService.getQueuedSubmissionFor) return;
+        const examId = takeExam.exam.id;
+        const userId = takeExam.user.id;
+        const setStatus = (text, color) => {
+            const el = document.getElementById('upload-status');
+            if (el) { el.textContent = text; el.style.color = color; }
+        };
+        const check = async () => {
+            let queued = null;
+            try { queued = await dataService.getQueuedSubmissionFor(examId, userId); } catch (e) { return; }
+            if (queued) {
+                setStatus(navigator.onLine
+                    ? 'Uploading your answers… Do not log out until this says Submitted.'
+                    : 'Waiting for internet to upload… Do not log out until this says Submitted.', '#e67e22');
+                return;
+            }
+            clearInterval(takeExam._uploadWatch);
+            takeExam._uploadWatch = null;
+            const titleEl = document.getElementById('result-title');
+            if (titleEl) titleEl.textContent = 'Exam Submitted!';
+            const statusEl = document.getElementById('result-status');
+            if (statusEl) {
+                statusEl.textContent = 'SUBMITTED';
+                statusEl.style.color = 'var(--success-color)';
+                statusEl.style.backgroundColor = 'rgba(39, 174, 96, 0.1)';
+            }
+            const iconEl = document.getElementById('result-icon');
+            if (iconEl) iconEl.textContent = '✅';
+            const container = document.getElementById('result-score-container');
+            if (container) container.style.border = 'none';
+            setStatus('Your answers have reached the server.', 'var(--success-color)');
+        };
+        takeExam._uploadWatch = setInterval(check, 3000);
+        check();
+    },
+
     _clearProgress: async () => {
         if (!takeExam.exam || !takeExam.user) return;
         const examId = takeExam.exam.id;
@@ -1625,7 +1728,10 @@ const takeExam = {
             answers: takeExam.answers,
             flagged: takeExam.flagged,
             currentQuestionIndex: takeExam.currentQuestionIndex,
-            savedAt: Date.now()
+            savedAt: Date.now(),
+            // Server-corrected, so it can be compared with the server's copy.
+            trustedSavedAt: (dataService.getTrustedNow && dataService.getTrustedNow())
+                ? dataService.getTrustedNow().getTime() : null
         };
 
         // Always save to localStorage as immediate backup
@@ -1646,17 +1752,36 @@ const takeExam = {
 
         // Server-side sync (best-effort — keeps answers recoverable if client storage wiped)
         // Debounced: runs 3s after the last answer change to avoid flooding the server
+        takeExam._scheduleServerSync(3000);
+    },
+
+    /**
+     * Send the current answers to the server's copy of the attempt after
+     * `delay` ms. A save that fails because of the network is retried every
+     * 15 s until one gets through — a failed save used to be dropped, leaving
+     * the server's copy missing answers on a bad connection. Each run sends
+     * the answers as they are at that moment, and a newer save replaces a
+     * waiting retry, so retries never pile up.
+     */
+    _scheduleServerSync: (delay) => {
         clearTimeout(takeExam._serverSyncTimer);
-        takeExam._serverSyncTimer = setTimeout(() => {
-            dataService.syncProgressToServer(
-                takeExam.exam.id, takeExam.user.id,
-                takeExam.answers, takeExam.flagged, takeExam.currentQuestionIndex
-            )
-                .then(ok => {
-                    if (ok) console.log(`[ServerSync] persisted ${Object.keys(takeExam.answers).length} answers to server`);
-                })
-                .catch(() => { /* non-critical */ });
-        }, 3000);
+        takeExam._serverSyncTimer = setTimeout(async () => {
+            if (!takeExam.exam || !takeExam.user) return;
+            let ok = null;
+            try {
+                ok = await dataService.syncProgressToServer(
+                    takeExam.exam.id, takeExam.user.id,
+                    takeExam.answers, takeExam.flagged, takeExam.currentQuestionIndex
+                );
+            } catch (e) {
+                ok = null;
+            }
+            if (ok) {
+                console.log(`[ServerSync] persisted ${Object.keys(takeExam.answers).length} answers to server`);
+            } else if (ok === null) {
+                takeExam._scheduleServerSync(15000);
+            }
+        }, delay);
     },
 
     loadProgress: async () => {
@@ -1687,6 +1812,45 @@ const takeExam = {
             } catch (parseErr) {
                 console.warn('[Resume] localStorage progress corrupted, discarding:', parseErr);
                 try { localStorage.removeItem(`cbt_progress_${examId}_${userId}`); } catch (e) { /* ignore */ }
+            }
+        }
+
+        // 2b. This device has answers, but the server may hold a newer copy
+        // (the student carried on at another computer). Take whichever was
+        // saved last. Capped at 5 s so a bad connection can't hold the exam
+        // closed — the device's copy is used if the server doesn't answer.
+        const hasLocalAnswers = !!(saved && saved.answers && typeof saved.answers === 'object' &&
+            Object.keys(saved.answers).length > 0);
+        if (hasLocalAnswers && navigator.onLine && dataService.loadServerProgress) {
+            try {
+                const serverProgress = await Promise.race([
+                    dataService.loadServerProgress(examId, userId),
+                    new Promise(resolve => setTimeout(() => resolve(null), 5000))
+                ]);
+                // trustedSavedAt is server-corrected time; savedAt is this
+                // device's clock (older saves only have that).
+                const localAt = Number(saved.trustedSavedAt) || Number(saved.savedAt) || 0;
+                const serverAt = serverProgress ? Number(serverProgress.savedAt) || 0 : 0;
+                const localCount = Object.keys(saved.answers).length;
+                const serverCount = serverProgress && serverProgress.answers
+                    ? Object.keys(serverProgress.answers).length : 0;
+                // The server copy must also hold at least as many answers, so a
+                // wrong clock on either side can never swap in a copy that is
+                // missing answers — the very thing this is here to prevent.
+                if (serverProgress && serverCount > 0 && serverCount >= localCount &&
+                    serverAt > localAt) {
+                    saved = {
+                        answers: serverProgress.answers,
+                        flagged: serverProgress.flagged,
+                        currentQuestionIndex: serverProgress.currentQuestionIndex
+                    };
+                    if (serverProgress._reopenedForExtension) {
+                        takeExam._reopenedForExtension = true;
+                    }
+                    console.log(`[Resume] server copy is newer than this device's — using it (exam ${examId})`);
+                }
+            } catch (e) {
+                // Keep this device's copy.
             }
         }
 
@@ -2148,7 +2312,7 @@ const takeExam = {
             // Check if it was saved offline
             if (err.message === 'Saved Offline') {
                 // Successfully queued for later sync
-                await takeExam._clearProgress();
+                await takeExam._keepProgressWhileQueued();
                 await takeExam._clearSnapshot();
                 sessionStorage.setItem('force_refresh_dashboard', '1');
                 // Start retrying straight away — the connection may already be usable
@@ -2206,7 +2370,7 @@ const takeExam = {
                 }
 
                 // Safe to clear only now that the answers are persisted.
-                await takeExam._clearProgress();
+                await takeExam._keepProgressWhileQueued();
                 await takeExam._clearSnapshot();
 
                 if (dataService.startPendingSyncDriver) {
@@ -2289,6 +2453,16 @@ const takeExam = {
             statusEl.style.display = 'inline-block';
             iconEl.textContent = '📱';
             container.style.border = '2px dashed #f39c12';
+            // Live upload status under the message, so the student knows when
+            // it is safe to log out.
+            const msgEl = document.getElementById('result-message');
+            if (msgEl && !document.getElementById('upload-status')) {
+                const s = document.createElement('div');
+                s.id = 'upload-status';
+                s.style.cssText = 'margin-top:10px; font-weight:700; font-size:0.9rem;';
+                msgEl.appendChild(s);
+            }
+            takeExam._watchUpload();
         } else {
             statusEl.style.display = 'none';
             iconEl.textContent = '✅';

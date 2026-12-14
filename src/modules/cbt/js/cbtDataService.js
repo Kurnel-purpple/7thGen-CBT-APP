@@ -2283,9 +2283,18 @@
                 `exam_id="${examId}" && student_id="${studentId}"`
             );
             if (existing && existing.flags && existing.flags._status === 'in-progress') {
+                // savedAt (trusted time) and the answer count let a reopened exam
+                // tell which copy is newer — this one or the device's — and let a
+                // teacher see how current it is before auto-submitting.
+                const savedAt = ((this.getTrustedNow && this.getTrustedNow()) || new Date()).getTime();
                 const updatedFlags = {
                     ...existing.flags,
-                    _savedProgress: { flagged: flagged || {}, currentQuestionIndex: currentQuestionIndex || 0 }
+                    _savedProgress: {
+                        flagged: flagged || {},
+                        currentQuestionIndex: currentQuestionIndex || 0,
+                        savedAt,
+                        answered: Object.keys(answers || {}).length
+                    }
                 };
                 await this.pb.collection('results').update(existing.id, {
                     answers: answers,
@@ -2296,6 +2305,9 @@
         } catch (e) {
             // Not critical — client-side stores are primary
             console.warn('[Resume] Server progress sync failed:', e.message || e);
+            // null = the network failed, so the caller retries. false = the
+            // server answered (no open attempt, or refused) — retrying won't help.
+            if (this.isNetworkError && this.isNetworkError(e)) return null;
         }
         return false;
     };
@@ -2314,6 +2326,9 @@
                         answers: existing.answers,
                         flagged: savedProgress.flagged || {},
                         currentQuestionIndex: savedProgress.currentQuestionIndex || 0,
+                        // Older rows have no savedAt; the row's own update time
+                        // (server clock) is the next best thing.
+                        savedAt: Number(savedProgress.savedAt) || Date.parse(existing.updated || '') || 0,
                         _reopenedForExtension: !!existing.flags._reopenedForExtension
                     };
                 }
@@ -2464,6 +2479,14 @@
         }
     };
 
+    // The queued (not yet uploaded) submission for one exam+student, or null.
+    ds.getQueuedSubmissionFor = async function(examId, studentId) {
+        const entries = await this._loadPendingQueue();
+        const id = `${examId}|${studentId}`;
+        const hit = entries.find(e => this._pendingIdentity(e.payload) === id);
+        return hit ? hit.payload : null;
+    };
+
     ds.syncPendingResults = async function() {
         if (!navigator.onLine) return { synced: 0, pending: 0 };
 
@@ -2549,6 +2572,32 @@
                     const existing = await this._findExistingResult(data.exam_id, data.student_id);
 
                     if (existing) {
+                        // The row was already submitted AFTER this queued copy —
+                        // typically the student redid the exam on another computer
+                        // from the server's incomplete copy, or a teacher
+                        // auto-submitted it. The queued copy is the one the student
+                        // actually finished and was shown, so it wins; the later
+                        // one is kept inside the result instead of being lost.
+                        const exFlags = existing.flags || {};
+                        const exStatus = exFlags._status || 'completed';
+                        const exAt = Date.parse(existing.submitted_at || '') || 0;
+                        const queuedAt = Date.parse(data.submitted_at || '') || 0;
+                        if (exStatus !== 'in-progress' && exAt && queuedAt && exAt > queuedAt) {
+                            const { _replacedSubmission, ...exFlagsRest } = exFlags;
+                            data.flags = {
+                                ...data.flags,
+                                _replacedSubmission: {
+                                    score: existing.score,
+                                    total_points: existing.total_points,
+                                    submitted_at: existing.submitted_at,
+                                    answers: existing.answers || {},
+                                    flags: exFlagsRest,
+                                    replacedAt: new Date().toISOString(),
+                                    reason: 'earlier_offline_submission'
+                                }
+                            };
+                            console.log(`[PendingSync] ${data.exam_id}: queued submission is the original — later result kept in _replacedSubmission`);
+                        }
                         await this.pb.collection('results').update(existing.id, data);
                     } else {
                         await this.pb.collection('results').create(data);
@@ -2559,6 +2608,14 @@
                 // Only now that the server has accepted it is it safe to drop the
                 // local copies — and every copy goes, across both stores.
                 await this._removePendingIdentities(group.entries);
+
+                // The exam page keeps the device's saved answers while a
+                // submission is only queued (they are the student's safety copy).
+                // The server has it now, so they can go.
+                try { localStorage.removeItem(`cbt_progress_${data.exam_id}_${data.student_id}`); } catch (e) { /* ignore */ }
+                if (window.idb && window.idb.deleteProgress) {
+                    try { await window.idb.deleteProgress(data.exam_id, data.student_id); } catch (e) { /* ignore */ }
+                }
             } catch (err) {
                 // Leave the entry exactly where it is. It will be retried on the next
                 // driver tick. Nothing is rewritten, so nothing can be lost here.

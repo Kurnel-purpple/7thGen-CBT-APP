@@ -328,6 +328,37 @@ const studentDashboard = {
         return Array.from(byExam.values()).map(({ _at, ...r }) => r);
     },
 
+    /**
+     * Logout button. A submission still waiting to upload only uploads while
+     * this student is signed in on this computer, so try once more and, if it
+     * still hasn't gone, warn before signing out. Any failure here just logs
+     * out as before.
+     */
+    logout: async () => {
+        try {
+            const userId = studentDashboard.user && studentDashboard.user.id;
+            let mine = await studentDashboard._loadMyPendingResults(userId);
+            if (mine.length && navigator.onLine) {
+                try { await dataService.syncPendingResults(); } catch (e) { /* still queued */ }
+                mine = await studentDashboard._loadMyPendingResults(userId);
+            }
+            if (mine.length) {
+                const titles = mine.map(r => {
+                    const exam = (studentDashboard.exams || []).find(e => String(e.id) === String(r.examId));
+                    return exam ? exam.title : 'an exam';
+                });
+                const ok = await Utils.showConfirm(
+                    'Exam not uploaded yet',
+                    `Your submission for ${titles.join(', ')} has not reached the server yet. ` +
+                    'It can only upload while you are signed in on this computer.\n\n' +
+                    'Stay signed in and connected until it uploads. Log out anyway?'
+                );
+                if (!ok) return;
+            }
+        } catch (e) { /* never block logging out */ }
+        auth.logout();
+    },
+
     syncResults: async () => {
         const { synced, pending } = await dataService.syncPendingResults();
         if (synced > 0) {

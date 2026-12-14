@@ -3149,9 +3149,27 @@
         };
 
         window.autoSubmitPendingExam = async (resultId, studentName) => {
+            // Tell the teacher how current the server's copy is: on a bad
+            // connection it can be missing the student's latest answers.
+            let savedLine = '';
+            try {
+                const row = await dataService.pb.collection('results').getOne(resultId, {
+                    fields: 'answers,flags,updated', requestKey: null
+                });
+                const answered = Object.keys(row.answers || {}).length;
+                const sp = (row.flags && row.flags._savedProgress) || {};
+                const at = Number(sp.savedAt) || Date.parse(row.updated || '') || 0;
+                const when = at
+                    ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : 'unknown time';
+                savedLine = `\n\nLast saved on the server: ${when}, ${answered} answer${answered === 1 ? '' : 's'}. ` +
+                    'Answers the student gave after that are not included. If the student submitted on a computer ' +
+                    'with bad internet, signing them in on that computer again uploads their full submission instead.';
+            } catch (e) { /* show the plain question */ }
+
             const confirmed = await Utils.showConfirm(
                 'Auto Submit Exam',
-                `Auto-submit ${studentName}'s current attempt now?\n\nThis will submit the exam exactly as it currently stands, without granting an extension or retake.`
+                `Auto-submit ${studentName}'s current attempt now?\n\nThis will submit the exam exactly as it currently stands, without granting an extension or retake.${savedLine}`
             );
             if (!confirmed) return;
 
