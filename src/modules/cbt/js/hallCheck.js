@@ -28,7 +28,8 @@
  * START CODE. A different 6-digit code, asked every time a student opens an
  * exam (first start, reload, reopen after a crash or a retake), BEFORE the
  * timer starts. The admin generates it on the Exam Security page when the
- * hall is ready; it works for 10 minutes, and a new one cancels the old
+ * hall is ready; it works for as long as the admin chose (10 minutes unless
+ * changed, 2–180), and a new one cancels the old
  * (user's call, 2026-12-11). A computer with no internet can't check a code
  * made on the spot, so there the invigilator types the hourly unlock code. A correct start code
  * also clears an exam paused by a missed hall check — the student has just
@@ -56,7 +57,7 @@
     const POLICY_KEY = 'proctoring_policy';
     const ITER = 1000;                       // must match hall_check.pb.js
     const ROUND_MS = 5 * 60 * 1000;          // a hall code is good for 5 minutes
-    const START_LIFE_MS = 10 * 60 * 1000;    // an admin-generated start code works for 10 minutes
+    const START_LIFE_PRESETS = [5, 10, 15, 30, 60];   // minutes a start code lasts (admin's choice; server default 10)
     const UNLOCK_WINDOW_MS = 60 * 60 * 1000; // the unlock code changes every hour
     const UNLOCK_LOOKBACK_MS = 6 * 60 * 60 * 1000;
     const DEFAULT_GAP = [15, 25];            // minutes between checks
@@ -769,10 +770,26 @@
                 <div class="hc-switch-row">
                     <div>
                         <strong>Require a start code</strong>
-                        <span class="hc-desc">Students must type a start code when they open an exam, and again whenever they reopen it. Their timer only starts once it's accepted. You generate the code here when the hall is ready; it works for 10 minutes.</span>
+                        <span class="hc-desc">Students must type a start code when they open an exam, and again whenever they reopen it. Their timer only starts once it's accepted. You generate the code here when the hall is ready, and choose how long it works.</span>
                         <button type="button" class="hc-more" data-hc="more" aria-expanded="false">More</button>
                     </div>
                     <button type="button" class="hc-switch" role="switch" aria-checked="false" data-hc="sswitch" aria-label="Require a start code"></button>
+                </div>
+                <div class="hc-settings" data-hc="ssettings" hidden>
+                    <div class="hc-setting-line">
+                        <span>Each code lasts</span>
+                        <div class="hc-seg" role="group" aria-label="How long a start code lasts" data-hc="slife">
+                            ${START_LIFE_PRESETS.map((m) => `<button type="button" data-life="${m}" aria-pressed="false">${m} min</button>`).join('')}
+                            <button type="button" data-life="custom" aria-pressed="false">Custom</button>
+                        </div>
+                    </div>
+                    <form class="hc-custom" data-hc="slifeform" hidden novalidate>
+                        <label for="hc-life">Lasts</label>
+                        <input id="hc-life" type="number" inputmode="numeric" min="2" max="180" data-hc="slifemin">
+                        <span>minutes</span>
+                        <button type="submit" class="hc-outline">Save</button>
+                    </form>
+                    <p class="hc-note" data-hc="slifenote" style="text-align:left;" hidden>Choosing how long a code lasts needs the latest server update. Until then each code lasts 10 minutes.</p>
                 </div>
                 <div data-hc="start" style="width:100%; display:flex; flex-direction:column; align-items:center;" hidden></div>
 
@@ -819,7 +836,7 @@
         document.body.appendChild(el);
         admin = {
             el, setting: normalize(null), policy: { enabled: false, mode: 'warn' }, tick: null,
-            codes: {}, unlock: {}, startCode: null, chimed: {}, view: '', startView: '', unlockHide: null
+            codes: {}, unlock: {}, startCode: null, startLife: 10, lifeSupported: null, chimed: {}, view: '', startView: '', unlockHide: null
         };
 
         try {
@@ -892,6 +909,35 @@
 
         const ssw = el.querySelector('[data-hc="sswitch"]');
         ssw.onclick = () => save({ startCode: ssw.getAttribute('aria-checked') !== 'true' }, [ssw]);
+
+        // How long a start code lasts. Saved on the server for the school and
+        // applied to the live code too, so its countdown changes straight away.
+        const lifeForm = el.querySelector('[data-hc="slifeform"]');
+        const lifeButtons = [...el.querySelectorAll('[data-hc="slife"] button')];
+        lifeButtons.forEach((b) => {
+            b.onclick = () => {
+                if (b.dataset.life === 'custom') {
+                    lifeForm.hidden = false;
+                    lifeForm.querySelector('[data-hc="slifemin"]').value = admin.startLife;
+                    lifeButtons.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+                    lifeForm.querySelector('[data-hc="slifemin"]').focus();
+                    return;
+                }
+                const m = Number(b.dataset.life);
+                if (m === admin.startLife) return;
+                startCodeAction('duration', null, m, lifeButtons);
+            };
+        });
+        lifeForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const m = Math.round(Number(lifeForm.querySelector('[data-hc="slifemin"]').value));
+            if (!Number.isFinite(m) || m < 2 || m > 180) {
+                const msg = 'A start code can last from 2 to 180 minutes.';
+                if (window.Utils && Utils.showToast) Utils.showToast(msg, 'error'); else alert(msg);
+                return;
+            }
+            await startCodeAction('duration', null, m, [...lifeForm.querySelectorAll('button, input'), ...lifeButtons]);
+        };
 
         const pauseBtn = el.querySelector('[data-hc="pause"]');
         pauseBtn.onclick = () => save({ paused: !admin.setting.paused }, [pauseBtn]);
@@ -971,6 +1017,8 @@
         el.querySelector('[data-hc="settings"]').hidden = !s.on;
         el.querySelector('[data-hc="unlock"]').hidden = !s.on && !s.startCode;
         el.querySelector('[data-hc="start"]').hidden = !s.startCode;
+        el.querySelector('[data-hc="ssettings"]').hidden = !s.startCode;
+        renderStartLife();
 
         // How often
         const preset = PRESETS.find((p) => p[0] === s.minGap && p[1] === s.maxGap);
@@ -1061,28 +1109,81 @@
         try {
             const r = await pb().send('/api/cbt/start-code', { method: 'GET', requestKey: null });
             if (!admin) return;
-            admin.startCode = r && r.active ? { code: r.code, expiresAt: r.expiresAt } : null;
+            admin.startCode = r && r.active ? { code: r.code, expiresAt: r.expiresAt, generatedAt: r.generatedAt } : null;
             admin.startFail = false;
+            noteLifeSupport(r);
         } catch (e) {
             if (admin) admin.startFail = true;
         }
         if (admin) { admin.startView = ''; adminStartTick(now()); }
     }
 
-    async function startCodeAction(action, btn) {
+    async function startCodeAction(action, btn, minutes, controls) {
         if (!admin) return;
-        if (btn) btn.disabled = true;
+        // A server without the length setting treats any action it doesn't
+        // know as "generate" — so never send it 'duration'.
+        if (action === 'duration' && admin.lifeSupported !== true) {
+            renderStartLife();
+            const msg = 'Choosing how long a code lasts needs the latest server update. Until then each code lasts 10 minutes.';
+            if (window.Utils && Utils.showToast) Utils.showToast(msg, 'error'); else alert(msg);
+            return;
+        }
+        const lock = controls || (btn ? [btn] : []);
+        lock.forEach((b) => { b.disabled = true; });
         try {
-            const r = await pb().send('/api/cbt/start-code', { method: 'POST', body: { action }, requestKey: null });
+            const body = { action, minutes: minutes || admin.startLife };
+            const r = await pb().send('/api/cbt/start-code', { method: 'POST', body, requestKey: null });
             if (!admin) return;
-            admin.startCode = r && r.active ? { code: r.code, expiresAt: r.expiresAt } : null;
-            admin.startEnded = action === 'cancel' ? 'cancelled' : '';
+            const wasLive = !!admin.startCode;
+            admin.startCode = r && r.active ? { code: r.code, expiresAt: r.expiresAt, generatedAt: r.generatedAt } : null;
+            admin.startEnded = action === 'cancel' ? 'cancelled'
+                : (action === 'duration' && wasLive && !admin.startCode) ? 'expired' : '';
             admin.startView = '';
+            noteLifeSupport(r, true);
             adminStartTick(now());
+            if (controls) controls.forEach((b) => { if (b.isConnected) b.disabled = false; });
         } catch (e) {
             saveFailed(e);
-            if (btn && btn.isConnected) btn.disabled = false;
+            lock.forEach((b) => { if (b.isConnected) b.disabled = false; });
+            if (controls) renderStartLife();
         }
+    }
+
+    // Only a server that has the length setting reports lifeMin. Without it,
+    // codes last 10 minutes and the picker stays locked.
+    function noteLifeSupport(r, force) {
+        if (!admin || !r) return;
+        const supported = r.lifeMin !== undefined && r.lifeMin !== null;
+        const changed = admin.lifeSupported !== supported;
+        admin.lifeSupported = supported;
+        if (supported) setStartLife(r.lifeMin, force || changed);
+        else setStartLife(10, true);
+    }
+
+    // The school's chosen length. Redrawn only when it changes, so a poll
+    // doesn't undo a Custom box the admin is typing in.
+    function setStartLife(m, force) {
+        const v = Math.floor(Number(m));
+        if (!admin || !Number.isFinite(v) || v < 2) return;
+        if (v === admin.startLife && !force) return;
+        admin.startLife = v;
+        admin.startView = '';
+        renderStartLife();
+    }
+
+    function renderStartLife() {
+        if (!admin) return;
+        const el = admin.el;
+        const m = admin.startLife;
+        const preset = START_LIFE_PRESETS.includes(m);
+        el.querySelectorAll('[data-hc="slife"] button').forEach((b) => {
+            const on = preset ? b.dataset.life === String(m) : b.dataset.life === 'custom';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (b.dataset.life === 'custom') b.textContent = preset ? 'Custom' : `Custom: ${m} min`;
+            b.disabled = admin.lifeSupported !== true;
+        });
+        el.querySelector('[data-hc="slifeform"]').hidden = true;
+        el.querySelector('[data-hc="slifenote"]').hidden = admin.lifeSupported !== false;
     }
 
     function adminStartTick(t) {
@@ -1118,7 +1219,7 @@
                 box.innerHTML = `
                     <div class="hc-code-wrap">
                         <div class="hc-label">Start code</div>
-                        <p class="hc-note" style="margin:10px auto 14px;">${why} Students can&rsquo;t start an exam until you generate one. It works for 10 minutes.</p>
+                        <p class="hc-note" style="margin:10px auto 14px;">${why} Students can&rsquo;t start an exam until you generate one. It works for ${admin.startLife} minute${admin.startLife === 1 ? '' : 's'}.</p>
                         <button type="button" class="hc-btn hc-gen" data-hc="sgen">Generate start code</button>
                     </div>`;
                 box.querySelector('[data-hc="sgen"]').onclick = (e) => startCodeAction('generate', e.currentTarget);
@@ -1129,7 +1230,8 @@
             const l = box.querySelector('[data-hc="sleft"]');
             const bar = box.querySelector('[data-hc="sbar"]');
             if (l) l.textContent = fmtClock(left);
-            if (bar) bar.style.width = (left / START_LIFE_MS * 100).toFixed(1) + '%';
+            const span = (sc.generatedAt && sc.expiresAt > sc.generatedAt) ? sc.expiresAt - sc.generatedAt : admin.startLife * 60000;
+            if (bar) bar.style.width = Math.min(100, left / span * 100).toFixed(1) + '%';
         }
     }
 

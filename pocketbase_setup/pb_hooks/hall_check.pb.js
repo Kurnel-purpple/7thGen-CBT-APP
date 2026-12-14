@@ -17,11 +17,12 @@
  *
  * START CODE (added 2026-12-11). Asked every time a student opens an exam,
  * before the timer starts. The ADMIN generates it on the Exam Security page
- * and it works for 10 minutes; generating a new one cancels the old one, and
+ * and it works for as long as the admin chose (2–180 minutes, default 10);
+ * generating a new one cancels the old one, and
  * none works until the admin generates one. Only the moment it was generated
- * is stored (app_settings "start_code" → { generatedAt, cancelled }); the code
+ * is stored (app_settings "start_code" → { generatedAt, lifeMin, cancelled }); the code
  * itself is derived here from that moment and a server-only key, so students
- * (who can read app_settings) can't work it out. The 10 minutes are counted
+ * (who can read app_settings) can't work it out. The minutes are counted
  * from generatedAt here — a stored expiry is never trusted.
  * A computer with no internet can't check a code made on the spot, so there
  * the invigilator types the hourly UNLOCK code instead (checked on the device).
@@ -41,7 +42,7 @@
  *        unlock codes (fetched in one go, so the page keeps working if the
  *        admin computer's internet drops later)
  *   GET  /api/cbt/start-code                            admin: the active one
- *   POST /api/cbt/start-code  { action: 'generate' | 'cancel' }   admin
+ *   POST /api/cbt/start-code  { action: 'generate' | 'duration' | 'cancel', minutes? }   admin
  *   GET  /api/cbt/hall-check/verifiers?want=unlock      student
  *        slow, salted fingerprints of the hourly unlock codes for the next
  *        few hours, so the device can check them with no internet without
@@ -155,7 +156,6 @@ routerAdd("GET", "/api/cbt/hall-check/verifiers", (c) => {
 
 routerAdd("POST", "/api/cbt/hall-check/verify", (c) => {
     const ROUND_MS = 5 * 60 * 1000;
-    const START_LIFE_MS = 10 * 60 * 1000;   // a generated start code works for 10 minutes
     const UNLOCK_MS = 60 * 60 * 1000;
     const GRACE_MS = 60 * 1000;          // clock drift + the last tap
     const MAX_TRIES = 10;                // per student per 5-minute bucket
@@ -183,9 +183,10 @@ routerAdd("POST", "/api/cbt/hall-check/verify", (c) => {
     const digits = (hex) => String(parseInt(hex.slice(0, 8), 16) % 1000000).padStart(6, "0");
     if (entered.length !== 6) return c.json(200, { ok: false, reason: "wrong" });
 
-    // Start code: the one the admin generated, for 10 minutes (+30 s for the
-    // last tap). The hourly unlock code also opens an exam — that is what the
-    // invigilator types on a computer that was offline when it was opened.
+    // Start code: the one the admin generated, for as long as the admin chose
+    // (+30 s for the last tap). The hourly unlock code also opens an exam —
+    // that is what the invigilator types on a computer that was offline when
+    // it was opened.
     if (kind === "start") {
         let active = null;
         try {
@@ -194,7 +195,9 @@ routerAdd("POST", "/api/cbt/hall-check/verify", (c) => {
             if (rows.length) active = JSON.parse(rows[0].getString("value") || "null");
         } catch (e) { active = null; }
         const gen = active ? Math.floor(Number(active.generatedAt)) : NaN;
-        const live = Number.isFinite(gen) && !active.cancelled && now >= gen - GRACE_MS && now <= gen + START_LIFE_MS + 30 * 1000;
+        // Codes made before the choice existed have no lifeMin: 10 minutes.
+        const lifeMin = Math.min(180, Math.max(2, Math.floor(Number(active && active.lifeMin)) || 10));
+        const live = Number.isFinite(gen) && !active.cancelled && now >= gen - GRACE_MS && now <= gen + lifeMin * 60000 + 30 * 1000;
         if (live && digits($security.hs256(school + ":start:" + gen, key)) === entered) {
             store.remove(bucket);
             return c.json(200, { ok: true, kind: "start" });
@@ -255,12 +258,14 @@ routerAdd("POST", "/api/cbt/hall-check/verify", (c) => {
 
 /**
  * The admin's start code. GET returns the active one (any admin of the school
- * sees the same code, on any computer); POST { action: 'generate' } makes a new
- * one that works for 10 minutes and cancels the old; { action: 'cancel' } ends
- * it now. Stored as app_settings "start_code" → { generatedAt, cancelled }.
+ * sees the same code, on any computer) and how long codes last.
+ * POST { action: 'generate', minutes } makes a new code that works for that
+ * long and cancels the old one; { action: 'duration', minutes } changes how
+ * long codes last, including the code that is live now; { action: 'cancel' }
+ * ends it now. Stored as app_settings "start_code" →
+ * { generatedAt, lifeMin, cancelled }. minutes: 2–180, default 10.
  */
 routerAdd("GET", "/api/cbt/start-code", (c) => {
-    const START_LIFE_MS = 10 * 60 * 1000;
     const auth = $apis.requestInfo(c).authRecord;
     if (!auth) throw new UnauthorizedError("Sign in first.");
     const role = auth.getString("role");
@@ -275,29 +280,30 @@ routerAdd("GET", "/api/cbt/start-code", (c) => {
         if (rows.length) active = JSON.parse(rows[0].getString("value") || "null");
     } catch (e) { active = null; }
     const now = Date.now();
+    const lifeMin = Math.min(180, Math.max(2, Math.floor(Number(active && active.lifeMin)) || 10));
     const gen = active ? Math.floor(Number(active.generatedAt)) : NaN;
-    if (!Number.isFinite(gen) || active.cancelled || now > gen + START_LIFE_MS) {
-        return c.json(200, { active: false, now: now });
+    if (!Number.isFinite(gen) || active.cancelled || now > gen + lifeMin * 60000) {
+        return c.json(200, { active: false, now: now, lifeMin: lifeMin });
     }
     const key = ($os.getenv("HALL_CODE_KEY") || $app.settings().recordAuthToken.secret) + ":hall-code";
     const digits = (hex) => String(parseInt(hex.slice(0, 8), 16) % 1000000).padStart(6, "0");
     return c.json(200, {
-        active: true, now: now,
+        active: true, now: now, lifeMin: lifeMin,
         code: digits($security.hs256(school + ":start:" + gen, key)),
-        generatedAt: gen, expiresAt: gen + START_LIFE_MS
+        generatedAt: gen, expiresAt: gen + lifeMin * 60000
     });
 }, $apis.requireRecordAuth());
 
 
 routerAdd("POST", "/api/cbt/start-code", (c) => {
-    const START_LIFE_MS = 10 * 60 * 1000;
     const auth = $apis.requestInfo(c).authRecord;
     if (!auth) throw new UnauthorizedError("Sign in first.");
     const role = auth.getString("role");
     if (role !== "admin" && role !== "super_admin") throw new ForbiddenError("Only an administrator can make a start code.");
     const school = auth.getString("school_version");
     if (!school) throw new BadRequestError("Your account has no school.");
-    const action = String(($apis.requestInfo(c).data || {}).action || "generate");
+    const data = $apis.requestInfo(c).data || {};
+    const action = String(data.action || "generate");
 
     const dao = $app.dao();
     let row = null;
@@ -311,28 +317,55 @@ routerAdd("POST", "/api/cbt/start-code", (c) => {
         row.set("key", "start_code");
         row.set("school_version", school);
     }
+    let prev = null;
+    try { prev = JSON.parse(row.getString("value") || "null"); } catch (e) { prev = null; }
+
+    // How long codes last: the minutes sent, else the school's last choice, else 10.
+    let lifeMin = Math.floor(Number(prev && prev.lifeMin)) || 10;
+    if (data.minutes !== undefined && data.minutes !== null && data.minutes !== "") {
+        const m = Math.floor(Number(data.minutes));
+        if (!Number.isFinite(m) || m < 2 || m > 180) {
+            throw new BadRequestError("A start code can last from 2 to 180 minutes.");
+        }
+        lifeMin = m;
+    }
+    lifeMin = Math.min(180, Math.max(2, lifeMin));
 
     const now = Date.now();
+    const key = ($os.getenv("HALL_CODE_KEY") || $app.settings().recordAuthToken.secret) + ":hall-code";
+    const digits = (hex) => String(parseInt(hex.slice(0, 8), 16) % 1000000).padStart(6, "0");
+
     if (action === "cancel") {
-        row.set("value", { generatedAt: 0, cancelled: true, by: auth.getId(), at: now });
+        row.set("value", { generatedAt: 0, lifeMin: lifeMin, cancelled: true, by: auth.getId(), at: now });
         dao.saveRecord(row);
-        return c.json(200, { active: false, now: now });
+        return c.json(200, { active: false, now: now, lifeMin: lifeMin });
+    }
+
+    if (action === "duration") {
+        // Same code, new length — the live code's countdown changes with it.
+        const value = Object.assign({}, prev || { generatedAt: 0, cancelled: true }, { lifeMin: lifeMin });
+        row.set("value", value);
+        dao.saveRecord(row);
+        const gen = Math.floor(Number(value.generatedAt));
+        if (!gen || value.cancelled || now > gen + lifeMin * 60000) {
+            return c.json(200, { active: false, now: now, lifeMin: lifeMin });
+        }
+        return c.json(200, {
+            active: true, now: now, lifeMin: lifeMin,
+            code: digits($security.hs256(school + ":start:" + gen, key)),
+            generatedAt: gen, expiresAt: gen + lifeMin * 60000
+        });
     }
 
     // A new moment = a new code. Never the same millisecond twice.
     let gen = now;
-    try {
-        const prev = JSON.parse(row.getString("value") || "null");
-        if (prev && Number(prev.generatedAt) >= gen) gen = Number(prev.generatedAt) + 1;
-    } catch (e) { /* first one */ }
-    row.set("value", { generatedAt: gen, cancelled: false, by: auth.getId() });
+    if (prev && Number(prev.generatedAt) >= gen) gen = Number(prev.generatedAt) + 1;
+    row.set("value", { generatedAt: gen, lifeMin: lifeMin, cancelled: false, by: auth.getId() });
     dao.saveRecord(row);
 
-    const key = ($os.getenv("HALL_CODE_KEY") || $app.settings().recordAuthToken.secret) + ":hall-code";
-    const digits = (hex) => String(parseInt(hex.slice(0, 8), 16) % 1000000).padStart(6, "0");
     return c.json(200, {
-        active: true, now: now,
+        active: true, now: now, lifeMin: lifeMin,
         code: digits($security.hs256(school + ":start:" + gen, key)),
-        generatedAt: gen, expiresAt: gen + START_LIFE_MS
+        generatedAt: gen, expiresAt: gen + lifeMin * 60000
     });
 }, $apis.requireRecordAuth());
