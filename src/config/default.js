@@ -8,7 +8,7 @@ export const defaultConfig = {
     client: {
         name: "GEN7 CBT",
         shortName: "GEN7 CBT",
-        logo: "assets/drop.png", // Path to logo image
+        logo: "assets/logo.png", // Path to logo image
         favicon: "assets/icon.png",
         releaseFilter: null,  // null = use /releases/latest (main build)
         // School ID auto-filled into the student registration form. When set,
