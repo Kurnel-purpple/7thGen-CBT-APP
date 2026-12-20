@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="client-id" content="default">
+    <title>Record Scores</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script>
+        (function() {
+            var t = localStorage.getItem('theme');
+            if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+    <link rel="manifest" href="../manifest.json">
+    <link rel="stylesheet" href="../css/main.css">
+    <link rel="stylesheet" href="../css/dashboard.css">
+    <link rel="stylesheet" href="../css/voice.css">
+    <link rel="stylesheet" href="../modules/report_cards/css/record-scores.css">
+</head>
+
+<body class="has-floating-nav">
+    <div class="app-container">
+        <!-- ========== SIDEBAR ========== -->
+        <aside class="app-sidebar" id="app-sidebar">
+            <button id="sidebar-expand-btn" class="sidebar-expand-toggle" onclick="toggleTabletSidebar()" title="Toggle sidebar">
+                <svg id="sidebar-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="22" height="22"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+
+            <div class="sidebar-scrollable">
+                <div class="sidebar-brand">
+                    <div>
+                        <span class="sidebar-brand-text">Gen7 CBT</span>
+                    </div>
+                    <button onclick="closeSidebarMobile()" class="sidebar-close-btn" aria-label="Close menu" style="display:none; margin-left:auto; width:32px; height:32px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.8); font-size:1.1rem; cursor:pointer; align-items:center; justify-content:center; flex-shrink:0; line-height:1;">&times;</button>
+                </div>
+
+                <!-- Dark Mode Toggle -->
+                <button id="sidebar-theme-toggle" onclick="toggleThemeFromSidebar()" title="Toggle Dark Mode" style="background:none; border:none; cursor:pointer; padding:8px; margin:4px 16px 8px; line-height:1; color:rgba(255,255,255,0.7); transition:color 0.2s;">
+                    <span id="sidebar-theme-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></span>
+                </button>
+
+                <nav class="sidebar-nav">
+                    <a href="record-scores.html" class="sidebar-nav-item active" aria-current="page">
+                        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M16 4h2a2 2 0 012 2v3"/><path d="M8 4H6a2 2 0 00-2 2v14a2 2 0 002 2h5"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 11h6"/><path d="M8 15h3"/><path d="M19.4 12.6a1.5 1.5 0 012.1 2.1L16 20.2l-2.8.7.7-2.8z"/></svg></span>
+                        <span class="sidebar-nav-label">Record Scores</span>
+                    </a>
+                    <a href="report-cards.html" class="sidebar-nav-item">
+                        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+                        <span class="sidebar-nav-label">Report Cards</span>
+                    </a>
+                </nav>
+
+                <div class="sidebar-divider"></div>
+
+                <!-- Cross-module navigation -->
+                <div class="sidebar-divider" id="module-nav-divider" style="display:none;"></div>
+                <nav class="sidebar-nav" id="module-nav-items"></nav>
+            </div>
+
+            <!-- Sidebar Profile -->
+            <div class="sidebar-profile" style="position: relative;">
+                <div class="sidebar-profile-info" onclick="toggleSidebarProfileDropdown()" style="cursor:pointer;">
+                    <div class="sidebar-profile-avatar" id="sidebar-avatar">T</div>
+                    <div style="min-width:0; flex:1;">
+                        <div class="sidebar-profile-name" id="user-name">Teacher</div>
+                        <div class="sidebar-profile-role" id="rs-role">Teacher</div>
+                    </div>
+                    <span style="color:rgba(255,255,255,0.5); font-size:0.7rem;">&#9650;</span>
+                </div>
+                <div id="sidebar-profile-dropdown" style="display:none; position:absolute; bottom:100%; left:12px; right:12px; background:var(--dm-surface, #1e2235); border-radius:10px; padding:6px 0; margin-bottom:6px; box-shadow:0 -4px 20px rgba(0,0,0,0.3); z-index:200; border:1px solid rgba(255,255,255,0.1);">
+                    <button id="rs-logout-btn" class="dropdown-item" style="color:#e74c3c; padding:10px 16px; font-size:0.85rem;">Logout</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Mobile sidebar overlay -->
+        <div id="sidebar-overlay" class="sidebar-overlay" onclick="closeSidebarMobile()"></div>
+
+        <!-- ========== MAIN ========== -->
+        <div class="app-main-wrapper">
+            <!-- Topbar -->
+            <header class="app-topbar">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <button class="topbar-hamburger" onclick="toggleSidebarMobile()" aria-label="Open menu">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="22" height="22"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    </button>
+                    <h1 class="rs-title">Record Scores</h1>
+                </div>
+            </header>
+
+            <main class="main-content rs-main-content" style="display:block;">
+                <section class="rs-gate" id="rs-gate" hidden>
+                    <form id="rs-gate-form">
+                        <h2>Class code</h2>
+                        <p>Type the code your school admin gave you for the class. It is the same code that opens Report Cards.</p>
+                        <input type="text" id="rs-code" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Class code" placeholder="000000">
+                        <p class="rs-error" id="rs-gate-error" role="alert"></p>
+                        <button type="submit" class="btn btn-primary" id="rs-gate-btn">Continue</button>
+                    </form>
+                </section>
+
+                <div id="rs-main" hidden>
+                    <div class="rs-pickers">
+                        <label class="rs-field rs-class"><span>Class</span><select id="rs-class"></select></label>
+                        <label class="rs-field rs-grow"><span>Subject</span><select id="rs-subject"></select></label>
+                        <label class="rs-field"><span>Term</span><select id="rs-term"><option>1st Term</option><option>2nd Term</option><option>3rd Term</option></select></label>
+                        <label class="rs-field"><span>Session</span><select id="rs-session"></select></label>
+                    </div>
+                    <div id="rs-sheet"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- A floating pill on desktop, the bottom bar on phones. Filled by recordScores.js. -->
+    <nav class="bottom-nav bottom-nav-dynamic bottom-nav-floating" id="rs-actions" aria-label="Page actions"></nav>
+
+    <div class="rs-dialog" id="rs-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-dialog-title" hidden>
+        <div class="rs-dialog-card">
+            <div class="rs-dialog-head">
+                <h3 id="rs-dialog-title"></h3>
+                <button type="button" class="rs-icon" id="rs-dialog-close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
+            <div class="rs-dialog-body" id="rs-dialog-body"></div>
+        </div>
+    </div>
+
+    <!-- Sidebar helper scripts -->
+    <script>
+        window.toggleSidebarMobile = function() {
+            var sidebar = document.getElementById('app-sidebar');
+            var overlay = document.getElementById('sidebar-overlay');
+            var closeBtn = sidebar ? sidebar.querySelector('.sidebar-close-btn') : null;
+            if (sidebar) sidebar.classList.toggle('mobile-open');
+            if (overlay) overlay.classList.toggle('active');
+            if (closeBtn) closeBtn.style.display = sidebar.classList.contains('mobile-open') ? 'flex' : 'none';
+        };
+        window.closeSidebarMobile = function() {
+            var sidebar = document.getElementById('app-sidebar');
+            var overlay = document.getElementById('sidebar-overlay');
+            var closeBtn = sidebar ? sidebar.querySelector('.sidebar-close-btn') : null;
+            if (sidebar) sidebar.classList.remove('mobile-open');
+            if (overlay) overlay.classList.remove('active');
+            if (closeBtn) closeBtn.style.display = 'none';
+        };
+        window.toggleThemeFromSidebar = function() {
+            var html = document.documentElement;
+            var current = html.getAttribute('data-theme');
+            var next = current === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            var icon = document.getElementById('sidebar-theme-icon');
+            if (icon) {
+                icon.innerHTML = next === 'dark'
+                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
+                    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>';
+            }
+        };
+        window.toggleTabletSidebar = function() {
+            var sidebar = document.getElementById('app-sidebar');
+            var wrapper = document.querySelector('.app-main-wrapper');
+            var icon = document.getElementById('sidebar-expand-icon');
+            if (!sidebar) return;
+            var isDesktop = window.innerWidth > 1024;
+            if (isDesktop) {
+                var collapsed = sidebar.classList.toggle('sidebar-collapsed');
+                if (wrapper) wrapper.classList.toggle('sidebar-collapsed', collapsed);
+                var polyline = icon ? icon.querySelector('polyline') : null;
+                if (polyline) polyline.setAttribute('points', collapsed ? '9 18 15 12 9 6' : '15 18 9 12 15 6');
+                localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0');
+            } else {
+                var expanded = sidebar.classList.toggle('sidebar-expanded');
+                if (wrapper) wrapper.classList.toggle('sidebar-expanded', expanded);
+                var polyline = icon ? icon.querySelector('polyline') : null;
+                if (polyline) polyline.setAttribute('points', expanded ? '15 18 9 12 15 6' : '9 18 15 12 9 6');
+            }
+        };
+        window.toggleSidebarProfileDropdown = function() {
+            var dd = document.getElementById('sidebar-profile-dropdown');
+            if (dd) dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+        };
+        // Restore sidebar state
+        (function() {
+            if (localStorage.getItem('sidebar-collapsed') === '1' && window.innerWidth > 1024) {
+                var s = document.getElementById('app-sidebar');
+                var w = document.querySelector('.app-main-wrapper');
+                if (s) s.classList.add('sidebar-collapsed');
+                if (w) w.classList.add('sidebar-collapsed');
+            }
+        })();
+    </script>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/pocketbase@0.21.0/dist/pocketbase.umd.js" crossorigin="anonymous"></script>
+    <script type="module">
+        import { bootstrapModulePage } from '../core/modules/pageBootstrap.js';
+
+        try {
+            var ok = await bootstrapModulePage({
+                moduleId: 'report_cards',
+                moduleName: 'Report Cards',
+                title: 'Report Cards module is not enabled',
+                message: 'Recording scores needs the Report Cards module, which is not available for this school.',
+                currentModuleId: 'report_cards',
+                renderNav: true,
+                globalScripts: [
+                    '../core/shared/academicEntities.js',
+                    '../js/utils.js',
+                    '../js/dataService.js',
+                    '../js/auth.js'
+                ],
+                moduleScripts: [
+                    '../modules/report_cards/js/reportCardDataService.js',
+                    '../modules/report_cards/js/reportCardTemplate.js',
+                    '../modules/report_cards/js/recordScores.js',
+                    // Voice Entry module: speak the scores instead of typing
+                    '../js/voiceInput.js',
+                    '../modules/report_cards/js/recordScoresVoice.js'
+                ]
+            });
+
+            if (ok && window.recordScores?.init) window.recordScores.init();
+
+            // Bind logout after auth is loaded
+            var logoutBtn = document.getElementById('rs-logout-btn');
+            if (logoutBtn) {
+                logoutBtn.addEventListener('click', function() {
+                    if (typeof auth !== 'undefined' && auth.logout) {
+                        auth.logout();
+                    } else {
+                        window.location.href = '../index.html';
+                    }
+                });
+            }
+        } catch (err) {
+            console.error('[RecordScores] Failed to bootstrap module page:', err);
+        }
+    </script>
+</body>
+
+</html>

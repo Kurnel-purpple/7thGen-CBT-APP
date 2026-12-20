@@ -1381,6 +1381,10 @@
     <script src="../modules/question_bank/js/duplicateReview.js"></script>
     <script src="../modules/question_bank/js/questionBankDataService.js"></script>
     <script src="../js/auth.js"></script>
+    <script src="../js/pullToRefresh.js"></script>
+    <script>
+        PullToRefresh.init({ onRefresh: () => loadDashboardData() });
+    </script>
     <script>
         // Unfinished exams: anything interrupted mid-way in Create Exam (a
         // phone call, a refresh, a failed publish, a re-login) within the last

@@ -455,10 +455,12 @@
      * Each num keeps the digits as said (`raw`) so the page can split a glued
      * "1314" into 13 and 14 against the real score limits. "$40", "40 over
      * 20", "twelve and a half", "7.5" and "1,314" are understood.
+     * `labels` adds a page's own box names, e.g. { exam: 'exam' }; a label word
+     * must be letters only.
      *   → { ops: [{op:'row', n, raw} | {op:'num', v, raw} | {op:'set', field, v}
      *             | {op:'next'} | {op:'cmd', cmd}], unclear: [] }
      */
-    function parseScores(text) {
+    function parseScores(text, labels) {
         const raw = String(text || '').toLowerCase()
             // "1,314" is a recogniser's thousands comma, not two numbers
             .replace(/(\d),(\d{3})\b/g, '$1$2')
@@ -487,6 +489,7 @@
             if (tok === 'next') { ops.push({ op: 'next' }); expectRow = false; continue; }
             if (THEORY_WORDS.has(tok)) { pendingLabel = 'theory'; continue; }
             if (tok === 'ca') { pendingLabel = 'ca'; continue; }
+            if (labels && Object.prototype.hasOwnProperty.call(labels, tok)) { pendingLabel = labels[tok]; continue; }
 
             const num = readNumber(tokens, i);
             if (num) {

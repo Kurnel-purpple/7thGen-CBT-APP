@@ -1,5 +1,13 @@
 const reportCardsNav = [
     {
+        label: 'Record Scores',
+        path: '/pages/record-scores.html',
+        roles: ['admin', 'teacher'],
+        permissions: ['report_cards.view_dashboard'],
+        section: 'Academic Life',
+        icon: 'record_scores'
+    },
+    {
         label: 'Report Cards',
         path: '/pages/report-cards.html',
         roles: ['admin', 'teacher'],

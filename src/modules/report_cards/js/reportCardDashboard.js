@@ -1158,104 +1158,8 @@
         return document.getElementById('rc-tpl-' + field);
     }
 
-    // ---- Grading scale rows ----------------------------------------
-    // Only the lower bound is entered; the upper one is shown but derived
-    // from the band above, so gaps and overlaps cannot be typed in.
-
-    function readGradingScale() {
-        var host = document.getElementById('rc-grade-rows');
-        if (!host) return null;
-        return Array.prototype.map.call(host.querySelectorAll('.rc-grade-row'), function(row) {
-            return {
-                min: parseFloat(row.querySelector('[data-grade-min]').value),
-                letter: row.querySelector('[data-grade-letter]').value,
-                label: row.querySelector('[data-grade-label]').value
-            };
-        });
-    }
-
-    function gradeRowHtml(band) {
-        return '<div class="rc-grade-row">' +
-            '<input type="number" min="0" max="100" step="1" data-grade-min value="' + escapeHtml(band.min) + '" aria-label="From percentage">' +
-            '<span class="rc-grade-range" data-grade-range>&ndash;</span>' +
-            '<input type="text" maxlength="4" data-grade-letter value="' + escapeHtml(band.letter) + '" aria-label="Grade" placeholder="A">' +
-            '<input type="text" maxlength="24" data-grade-label value="' + escapeHtml(band.label) + '" aria-label="Remark" placeholder="Excellent">' +
-            '<button type="button" class="ghost-cta ghost-cta-danger" data-grade-remove aria-label="Remove band" title="Remove band">' +
-                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>' +
-            '</button>' +
-        '</div>';
-    }
-
-    function renderGradingScale(bands) {
-        var host = document.getElementById('rc-grade-rows');
-        if (!host) return;
-        host.innerHTML = bands.map(gradeRowHtml).join('');
-        refreshGradeRanges();
-    }
-
-    /**
-     * Repaint each row's derived range and the legend preview. Rows are NOT
-     * re-sorted while typing — reordering the DOM under the cursor would
-     * throw focus out mid-keystroke. Sorting happens on save and on reload.
-     */
-    function refreshGradeRanges() {
-        var host = document.getElementById('rc-grade-rows');
-        if (!host) return;
-        var rows = Array.prototype.slice.call(host.querySelectorAll('.rc-grade-row'));
-
-        // Ranges follow the sorted order, whatever order the rows sit in.
-        var sorted = rows.slice().sort(function(a, b) {
-            return (parseFloat(b.querySelector('[data-grade-min]').value) || 0) -
-                   (parseFloat(a.querySelector('[data-grade-min]').value) || 0);
-        });
-
-        sorted.forEach(function(row, i) {
-            var min = parseFloat(row.querySelector('[data-grade-min]').value);
-            var above = i === 0 ? null : parseFloat(sorted[i - 1].querySelector('[data-grade-min]').value);
-            var max = i === 0 ? 100 : Math.max(min, (above || 0) - 1);
-            var out = row.querySelector('[data-grade-range]');
-            if (out) out.textContent = isFinite(min) ? '– ' + max : '–';
-            row.classList.toggle('rc-grade-row-lowest', i === sorted.length - 1);
-        });
-
-        var preview = document.getElementById('rc-grade-preview');
-        if (preview && window.dataService.gradingLegendText) {
-            preview.textContent = 'Prints as: ' +
-                window.dataService.gradingLegendText(readTemplateForm());
-        }
-    }
-
-    function bindGradingScale() {
-        var host = document.getElementById('rc-grade-rows');
-        if (!host) return;
-
-        host.addEventListener('input', refreshGradeRanges);
-        host.addEventListener('click', function(e) {
-            var remove = e.target.closest && e.target.closest('[data-grade-remove]');
-            if (!remove) return;
-            var rows = host.querySelectorAll('.rc-grade-row');
-            if (rows.length <= 1) {
-                notify('At least one band', 'A grading scale needs one band to fall back on. Edit this one instead of removing it.');
-                return;
-            }
-            remove.closest('.rc-grade-row').remove();
-            refreshGradeRanges();
-            renderTemplatePreview();
-        });
-
-        var add = document.getElementById('rc-grade-add');
-        if (add) add.addEventListener('click', function() {
-            host.insertAdjacentHTML('beforeend', gradeRowHtml({ min: '', letter: '', label: '' }));
-            refreshGradeRanges();
-            var last = host.querySelector('.rc-grade-row:last-child [data-grade-min]');
-            if (last) last.focus();
-        });
-    }
-
     function readTemplateForm() {
         var tpl = { logo: state.templateLogo || '' };
-        var scale = readGradingScale();
-        if (scale) tpl.gradingScale = scale;
         TPL_TEXT_FIELDS.forEach(function(f) {
             var el = tplEl(f);
             tpl[f] = el ? String(el.value || '').trim() : '';
@@ -1283,9 +1187,8 @@
         });
         state.templateLogo = tpl.logo || '';
         renderLogoPreview();
-        renderGradingScale(window.dataService.gradingScaleRows
-            ? window.dataService.gradingScaleRows(tpl)
-            : (tpl.gradingScale || []));
+        var key = document.getElementById('rc-grade-key');
+        if (key) key.textContent = window.dataService.gradingLegendText();
     }
 
     function renderLogoPreview() {
@@ -1342,7 +1245,7 @@
             classSize: 41,
             averageScore: 79,
             subjects: [
-                subject('Mathematics', 35, 40, 'B+'),
+                subject('Mathematics', 35, 40, 'A-'),
                 subject('English Language', 33, 51, 'A'),
                 subject('Basic Science', 36, 53, 'A'),
                 subject('Social Studies', 34, 52, 'A'),
@@ -1371,9 +1274,7 @@
 
         try {
             var saved = await window.dataService.saveReportCardTemplate(readTemplateForm());
-            // Refill from what was actually stored: the scale comes back
-            // sorted, de-duplicated and floored at 0, and the admin should see
-            // the bands as they will be applied rather than as they typed them.
+            // Refill from what was actually stored.
             fillTemplateForm(saved);
             renderTemplatePreview();
             if (statusEl) {
@@ -1392,7 +1293,7 @@
 
     async function resetTemplate() {
         var proceed = await askConfirm('Reset the design?',
-            'The letterhead, colours and marking scheme go back to their defaults. Nothing is saved until you press Save Design.');
+            'The letterhead, colours and maximum marks go back to their defaults. Nothing is saved until you press Save Design.');
         if (!proceed) return;
         fillTemplateForm(window.dataService.reportCardTemplateDefaults());
         renderTemplatePreview();
@@ -1418,8 +1319,6 @@
         // printed card, so this is a true what-you-see-is-what-prints.
         form.addEventListener('input', renderTemplatePreview);
         form.addEventListener('change', renderTemplatePreview);
-
-        bindGradingScale();
 
         var reset = document.getElementById('rc-tpl-reset');
         if (reset) reset.addEventListener('click', resetTemplate);
@@ -1918,7 +1817,7 @@
         // Load academic entities for class dropdown
         var academic = null;
         try {
-            academic = await window.dataService.getAcademicEntities({ includeAllClasses: false });
+            academic = window.academicEntities.withEarlyClasses(await window.dataService.getAcademicEntities({ includeAllClasses: false }));
         } catch (err) {
             console.error('[ReportCards] Failed to load academic entities:', err);
         }

@@ -28,6 +28,27 @@
      * the defaults rather than something an admin must discover and set. They
      * are still editable for the schools that differ.
      */
+    /**
+     * The grading scale: one for every school, and the only definition of one.
+     *
+     * It decides the letter a percentage earns AND prints as the key on the
+     * card, so the two can never disagree. Each band runs from its `min` up to
+     * just under the one above it; sorted high to low, the last at 0.
+     *
+     * Schools used to be able to save their own. A saved scale that stopped at
+     * B+ gave every lower mark a B+ too, so anything still saved is ignored.
+     */
+    var GRADING_SCALE = [
+        { min: 100, letter: 'A++', label: 'Outstanding' },
+        { min: 90, letter: 'A+', label: 'Excellent' },
+        { min: 80, letter: 'A', label: 'Very Good' },
+        { min: 70, letter: 'A-', label: 'Good' },
+        { min: 60, letter: 'B', label: 'Credit' },
+        { min: 50, letter: 'C', label: 'Pass' },
+        { min: 40, letter: 'D', label: 'Fair' },
+        { min: 0, letter: 'E', label: 'Weak' }
+    ];
+
     var DEFAULTS = {
         // Letterhead
         schoolName: '',
@@ -42,25 +63,6 @@
         // Marks
         caMax: 40,
         examMax: 60,
-
-        /**
-         * The grading scale, and the only definition of one.
-         *
-         * It decides the letter a percentage earns AND prints as the legend on
-         * the card, so the two can never disagree. Bands are stored as a
-         * lower bound only, sorted high to low: each band runs from its `min`
-         * up to just under the next one's, which makes a gap or an overlap
-         * impossible to express. The last band must sit at 0.
-         */
-        gradingScale: [
-            { min: 96, letter: 'A++', label: 'Outstanding' },
-            { min: 91, letter: 'A+', label: 'Excellent' },
-            { min: 80, letter: 'A', label: 'Very Good' },
-            { min: 70, letter: 'B+', label: 'Good' },
-            { min: 60, letter: 'B', label: 'Credit' },
-            { min: 50, letter: 'C+', label: 'Pass' },
-            { min: 0, letter: 'C', label: 'Weak' }
-        ],
 
         // Sections
         showAttendance: true,
@@ -82,89 +84,23 @@
     }
 
     /**
-     * Put a stored scale into the shape the rest of the code can trust:
-     * sorted high to low, no unusable rows, and a band reaching 0 so every
-     * percentage lands somewhere. Returns the default scale if nothing
-     * survives — a card with no grades at all is never the right answer.
+     * The grade a percentage earns. This is the single grading rule in the app:
+     * generation stores its answer, and the card renderers ask again at display
+     * time, so cards already published follow it too.
      */
-    function normalizeScale(scale) {
-        var bands = (Array.isArray(scale) ? scale : [])
-            .map(function(b) {
-                return {
-                    min: parseFloat(b && b.min),
-                    letter: String(b && b.letter || '').trim(),
-                    label: String(b && b.label || '').trim()
-                };
-            })
-            .filter(function(b) {
-                return isFinite(b.min) && b.min >= 0 && b.min <= 100 && b.letter !== '';
-            })
-            .sort(function(a, b) { return b.min - a.min; });
-
-        // Drop duplicate lower bounds — the first (highest grade) wins.
-        var seen = {};
-        bands = bands.filter(function(b) {
-            if (seen[b.min]) return false;
-            seen[b.min] = true;
-            return true;
-        });
-
-        if (!bands.length) return DEFAULTS.gradingScale.slice();
-
-        // Guarantee full coverage: whatever the admin typed, 0 must be graded.
-        var lowest = bands[bands.length - 1];
-        if (lowest.min !== 0) lowest.min = 0;
-
-        return bands;
-    }
-
-    /** The upper bound of a band, derived from the one above it. */
-    function bandMax(bands, index) {
-        return index === 0 ? 100 : Math.max(bands[index].min, bands[index - 1].min - 1);
-    }
-
-    ds.normalizeGradingScale = normalizeScale;
-
-    /**
-     * The grade a percentage earns under the given scale. This is the single
-     * grading rule in the app — generation stores its answer, and the card
-     * renderers ask again at display time so a corrected scale corrects the
-     * cards.
-     */
-    ds.gradeForPercentage = function(percentage, template) {
-        var tpl = template || ds.getReportCardTemplateSync();
-        var bands = normalizeScale(tpl && tpl.gradingScale);
+    ds.gradeForPercentage = function(percentage) {
         var pct = Number(percentage);
         if (!isFinite(pct)) pct = 0;
-
-        for (var i = 0; i < bands.length; i++) {
-            if (pct >= bands[i].min) {
-                return { letter: bands[i].letter, label: bands[i].label };
-            }
-        }
-        var last = bands[bands.length - 1];
-        return { letter: last.letter, label: last.label };
+        var band = GRADING_SCALE.find(function(b) { return pct >= b.min; }) || GRADING_SCALE[GRADING_SCALE.length - 1];
+        return { letter: band.letter, label: band.label };
     };
 
-    /**
-     * The legend printed on the card, built from the same bands that do the
-     * grading — which is the point: it cannot drift from reality.
-     */
-    ds.gradingLegendText = function(template) {
-        var tpl = template || ds.getReportCardTemplateSync();
-        var bands = normalizeScale(tpl && tpl.gradingScale);
-        return bands.map(function(band, i) {
-            return band.min + '-' + bandMax(bands, i) + '=' + band.letter;
+    /** The key printed on the card, built from the same bands. */
+    ds.gradingLegendText = function() {
+        return GRADING_SCALE.map(function(band, i) {
+            var max = i === 0 ? 100 : GRADING_SCALE[i - 1].min - 1;
+            return (max === band.min ? band.min : band.min + '-' + max) + '=' + band.letter;
         }).join('  ');
-    };
-
-    /** Bands with their derived upper bounds — for the settings editor. */
-    ds.gradingScaleRows = function(template) {
-        var tpl = template || ds.getReportCardTemplateSync();
-        var bands = normalizeScale(tpl && tpl.gradingScale);
-        return bands.map(function(band, i) {
-            return { min: band.min, max: bandMax(bands, i), letter: band.letter, label: band.label };
-        });
     };
 
     /**
@@ -187,7 +123,7 @@
         });
         out.caMax = coerceNumber(out.caMax, DEFAULTS.caMax);
         out.examMax = coerceNumber(out.examMax, DEFAULTS.examMax);
-        out.gradingScale = normalizeScale(out.gradingScale);
+        delete out.gradingScale;        // see GRADING_SCALE
         return out;
     }
 

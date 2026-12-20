@@ -410,7 +410,7 @@
 
         // Load academic entities for the class dropdowns
         try {
-            state.academic = await window.dataService.getAcademicEntities({ includeAllClasses: false });
+            state.academic = window.academicEntities.withEarlyClasses(await window.dataService.getAcademicEntities({ includeAllClasses: false }));
         } catch (err) {
             console.error('[Broadsheet] Failed to load academic entities:', err);
         }

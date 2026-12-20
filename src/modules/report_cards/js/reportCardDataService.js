@@ -178,6 +178,290 @@
     }
 
     // ================================================================
+    // TYPED SCORES (Record Scores page)
+    // Marks teachers type by hand live in score_sheets, one row per class,
+    // subject, term and session. Children without an account (KG 1 to
+    // Grade 3) come from class_roster. Both are read here, and nowhere else,
+    // so report cards, the broadsheet and the Record Scores page always agree.
+    // ================================================================
+
+    // Term-signature detection — matches "1st term", "first term", "term 1", etc.
+    // Returns which term (1, 2, 3) a text mentions, or null if it has no term signature.
+    function detectTerm(text) {
+        if (!text) return null;
+        // Canonical mapping first (Utils.CBT_TERMS) — also catches bare
+        // titles like "SECOND" or "2nd" that lack the word "term", which
+        // otherwise leak into every term's report via include-by-default
+        if (window.Utils && typeof Utils.normalizeTerm === 'function') {
+            var canon = Utils.normalizeTerm(text);
+            if (canon === '1st Term') return 1;
+            if (canon === '2nd Term') return 2;
+            if (canon === '3rd Term') return 3;
+        }
+        var t = String(text).toLowerCase();
+        if (/\b(1st|first|one)\s*term\b|\bterm\s*(1|one)\b/.test(t)) return 1;
+        if (/\b(2nd|second|two)\s*term\b|\bterm\s*(2|two)\b/.test(t)) return 2;
+        if (/\b(3rd|third|three)\s*term\b|\bterm\s*(3|three)\b/.test(t)) return 3;
+        return null;
+    }
+
+    // De-duplicate: one result per (student, exam), keeping the most
+    // recent submission. Offline-sync retries and retake flows can leave
+    // duplicate records for the same exam, which double the subject's
+    // score AND total (e.g. a 30-point ICT exam showing as /60).
+    function latestPerExam(results) {
+        var dedupedByKey = {};
+        results.forEach(function(r) {
+            var key = r.studentId + '::' + (r.examId || (r.examSubject + '|' + r.examTitle));
+            var prev = dedupedByKey[key];
+            var rTime = new Date(r.submittedAt || 0).getTime() || 0;
+            var pTime = prev ? (new Date(prev.submittedAt || 0).getTime() || 0) : -1;
+            if (!prev || rTime >= pTime) dedupedByKey[key] = r;
+        });
+        return Object.keys(dedupedByKey).map(function(k) { return dedupedByKey[k]; });
+    }
+
+    /**
+     * The CBT results for one subject, class and term, by student, already split
+     * into parts. Only the matching exams are asked for, so opening a score
+     * sheet does not download the school's results the way generating cards does.
+     * @returns {Promise<Object>} { studentId: splitCbtResults(...) }
+     */
+    ds.getCbtScoresForSubject = async function(opts) {
+        var spaced = opts.classLevel.replace(/([A-Za-z])(\d)/, '$1 $2');
+        var exams = await ds.pb.collection('exams').getFullList({
+            filter: ds.pb.filter('subject ~ {:s} && (target_class = {:c} || target_class = {:c2} || target_class = "All")',
+                { s: opts.subject, c: opts.classLevel, c2: spaced }),
+            fields: 'id,title,subject,extensions'
+        });
+        var wanted = detectTerm(opts.term);
+        var ids = exams.filter(function(e) {
+            if (e.extensions && e.extensions._deleted) return false;
+            var t = detectTerm(e.title);
+            return sameName(e.subject, opts.subject) && (t === null || t === wanted);
+        }).map(function(e) { return e.id; });
+        if (!ids.length) return {};
+
+        var rows = [];
+        for (var i = 0; i < ids.length; i += 40) {
+            rows = rows.concat(await ds.pb.collection('results').getFullList({
+                filter: ids.slice(i, i + 40).map(function(id) { return 'exam_id = "' + id + '"'; }).join(' || '),
+                fields: 'id,exam_id,student_id,score,total_points,flags,submitted_at,exam_title,exam_subject'
+            }));
+        }
+        var byStudent = {};
+        latestPerExam(rows.map(function(r) { return ds._mapResult(r); }).filter(function(r) { return r.status === 'completed'; }))
+            .forEach(function(r) { (byStudent[r.studentId] = byStudent[r.studentId] || []).push(r); });
+        Object.keys(byStudent).forEach(function(id) { byStudent[id] = ds.splitCbtResults(byStudent[id]); });
+        return byStudent;
+    };
+
+    /** Every write to typed scores and the name list goes through one checked route. */
+    ds.scoreAction = async function(action, body) {
+        return ds.pb.send('/api/cbt/scores', { method: 'POST', body: Object.assign({ action: action }, body) });
+    };
+
+    var PARTS = { simple: ['ca', 'exam'], detailed: ['ca1', 'ca2', 'obj', 'theory'] };
+
+    function r1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+    function has(v) { return v !== null && v !== undefined && v !== '' && isFinite(v); }
+    function sameName(a, b) {
+        return String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    /** "2026-2027", "2026 / 27" -> "2026/2027". Blank or unreadable -> the current session. */
+    ds.normalizeSession = function(value) {
+        var m = /(\d{4})\s*[\/\-\u2013]?\s*(\d{2,4})?/.exec(String(value || ''));
+        if (m) return m[1] + '/' + (Number(m[1]) + 1);
+        return window.Utils && Utils.getCurrentSession ? Utils.getCurrentSession() : '';
+    };
+
+    async function readAll(collection, filter, sort) {
+        try {
+            return await ds.pb.collection(collection).getFullList({ filter: filter, sort: sort || '' });
+        } catch (error) {
+            // A server that has not been updated yet simply has no typed scores.
+            if ((error && error.status) === 404) return [];
+            throw error;
+        }
+    }
+
+    ds.getScoreSheets = async function(opts) {
+        var school = (ds.getSchoolContext() || {}).schoolVersion || '';
+        var rows = await readAll('score_sheets', ds.pb.filter(
+            'school_version = {:sv} && class_level = {:c} && term = {:t} && session = {:s}',
+            { sv: school, c: opts.classLevel, t: opts.term, s: ds.normalizeSession(opts.session) }
+        ));
+        return rows.map(function(r) {
+            return {
+                id: r.id, subject: r.subject, classLevel: r.class_level, term: r.term, session: r.session,
+                formType: r.form_type === 'detailed' ? 'detailed' : 'simple',
+                max: r.max || {}, entries: r.entries || {}, removed: r.removed || {},
+                updated: r.updated, updatedByName: r.updated_by_name || ''
+            };
+        });
+    };
+
+    /**
+     * Everyone in a class: student accounts, plus children listed by name only.
+     * A child linked to a parent's login is one entry, under that account's id.
+     */
+    ds.getClassListWithRoster = async function(classLevel) {
+        var school = (ds.getSchoolContext() || {}).schoolVersion || '';
+        var both = await Promise.all([
+            ds.getUsers({ role: 'student' }),
+            readAll('class_roster', ds.pb.filter('school_version = {:sv} && class_level = {:c}', { sv: school, c: classLevel }), 'full_name')
+        ]);
+        var byId = {}, classOf = {};
+        var list = [];
+        both[0].forEach(function(s) {
+            var id = s.user || s.id;
+            classOf[id] = s.class_level || '';
+            if (s.class_level !== classLevel) return;
+            byId[id] = { id: id, name: s.full_name || s.username || 'Unknown', classLevel: classLevel };
+            list.push(byId[id]);
+        });
+        both[1].forEach(function(r) {
+            var key = r.user || r.id;
+            // Linked to an account that has since moved to another class: the
+            // account decides where the child is now.
+            if (r.user && classOf[r.user] && classOf[r.user] !== classLevel) return;
+            if (byId[key]) {
+                byId[key].rosterId = r.id;
+                byId[key].name = r.full_name || byId[key].name;
+                return;
+            }
+            byId[key] = { id: key, name: r.full_name, classLevel: classLevel, rosterId: r.id, noAccount: !r.user, createdBy: r.created_by };
+            list.push(byId[key]);
+        });
+        return list.sort(function(a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }); });
+    };
+
+    /**
+     * Split one or more CBT results for the same subject into its parts.
+     * `score: null` means "not marked yet", so a typed mark may fill it.
+     */
+    ds.splitCbtResults = function(results) {
+        var out = { obj: { score: 0, max: 0 }, theory: { score: null, max: 0 }, ca: { score: null, max: 0 } };
+        (results || []).forEach(function(r) {
+            var f = r.flags || {};
+            var num = function(v) { var n = parseFloat(v); return isFinite(n) ? n : null; };
+            var total = Number(r.totalPoints) || 0;
+            var raw = r1((Number(r.score) || 0) / 100 * total);
+            var ca = num(f._caScore);
+            var caMax = num(f._caTotal) || 0;
+            var theory = num(f._manualTheoryScore);
+            if (theory === null && f._theoryScores && typeof f._theoryScores === 'object' && Object.keys(f._theoryScores).length) {
+                theory = Object.keys(f._theoryScores).reduce(function(sum, k) { return sum + (num(f._theoryScores[k]) || 0); }, 0);
+            }
+            var objMax = num(f._objective_total_points);
+            if (objMax === null) objMax = Math.max(0, total - caMax - (num(f._manualTheoryTotal) || 0));
+            objMax = Math.min(objMax, Math.max(0, total - caMax));
+            var theoryMax = Math.max(0, r1(total - caMax - objMax));
+            // Whatever was scored and is not CA or theory is the objective part,
+            // so the parts always add back up to the result itself.
+            out.obj.score += Math.max(0, raw - (ca || 0) - (theory || 0));
+            out.obj.max += objMax;
+            out.theory.max += theoryMax;
+            if (theory !== null) out.theory.score = (out.theory.score || 0) + theory;
+            out.ca.max += caMax;
+            if (ca !== null) out.ca.score = (out.ca.score || 0) + ca;
+        });
+        ['obj', 'theory', 'ca'].forEach(function(k) {
+            out[k].max = r1(out[k].max);
+            if (out[k].score !== null) out[k].score = r1(out[k].score);
+        });
+        return out;
+    };
+
+    /**
+     * One child's marks for one subject, from what the CBT exam recorded and
+     * what the teacher typed. The CBT exam always wins: a typed mark only fills
+     * a part the exam has no mark for (usually CA, or theory done on paper).
+     *
+     * @param {Object|null} cbt   from splitCbtResults, or null
+     * @param {Object|null} entry the child's typed marks
+     * @param {Object} sheet      { formType, max }
+     * @returns {Object|null} null when nothing has been recorded; otherwise
+     *   { ca, caMax, exam, examMax, total, possible, percentage, ignored: [{label, typed, used}] }
+     */
+    ds.combineScores = function(cbt, entry, sheet) {
+        entry = entry || {};
+        var max = (sheet && sheet.max) || {};
+        var form = sheet && sheet.formType === 'detailed' ? 'detailed' : 'simple';
+        // Theory typed beside a CBT objective counts in either form: the two-box
+        // form has nowhere else to put it.
+        var typedTheory = has(entry.theory) && (form === 'detailed' || !!cbt);
+        var typed = typedTheory || PARTS[form].some(function(f) { return has(entry[f]); });
+        if (!cbt && !typed) return null;
+
+        var v = function(f) { return has(entry[f]) ? Number(entry[f]) : 0; };
+        var m = function(f) { return Number(max[f]) || 0; };
+        var caTyped = form === 'detailed' ? (has(entry.ca1) || has(entry.ca2)) : has(entry.ca);
+        var typedCa = form === 'detailed' ? { score: v('ca1') + v('ca2'), max: m('ca1') + m('ca2') } : { score: v('ca'), max: m('ca') };
+        var ignored = [];
+        var ca, exam;
+
+        if (!cbt) {
+            ca = typedCa;
+            exam = form === 'detailed'
+                ? { score: v('obj') + v('theory'), max: m('obj') + m('theory') }
+                : { score: v('exam'), max: m('exam') };
+        } else {
+            if (cbt.ca.score !== null) {
+                ca = cbt.ca;
+                if (caTyped && r1(typedCa.score) !== cbt.ca.score) ignored.push({ label: 'CA', typed: r1(typedCa.score), used: cbt.ca.score });
+            } else {
+                // Once anything is typed for this child, an empty box counts as 0,
+                // exactly as it does for a child who did not take the CBT exam.
+                ca = typed ? typedCa : { score: 0, max: cbt.ca.max };
+            }
+            var theory;
+            if (cbt.theory.score !== null) {
+                theory = cbt.theory;
+                if (form === 'detailed' && has(entry.theory) && r1(entry.theory) !== cbt.theory.score) ignored.push({ label: 'Theory', typed: r1(entry.theory), used: cbt.theory.score });
+            } else if (typedTheory || (form === 'detailed' && typed)) {
+                theory = { score: v('theory'), max: m('theory') };
+            } else {
+                theory = { score: 0, max: cbt.theory.max };
+            }
+            exam = { score: cbt.obj.score + theory.score, max: cbt.obj.max + theory.max };
+            if (form === 'detailed' && has(entry.obj) && r1(entry.obj) !== cbt.obj.score) ignored.push({ label: 'Objective', typed: r1(entry.obj), used: cbt.obj.score });
+            if (form === 'simple' && has(entry.exam) && r1(entry.exam) !== r1(exam.score)) ignored.push({ label: 'Exam', typed: r1(entry.exam), used: r1(exam.score) });
+        }
+
+        var total = r1(ca.score + exam.score);
+        var possible = r1(ca.max + exam.max);
+        return {
+            ca: r1(ca.score), caMax: r1(ca.max), exam: r1(exam.score), examMax: r1(exam.max),
+            total: total, possible: possible,
+            percentage: possible > 0 ? Math.round(total / possible * 100) : 0,
+            typed: typed, ignored: ignored
+        };
+    };
+
+    /** Put typed marks onto the subjects worked out from CBT results, in place. */
+    function applyScoreSheets(subjects, studentId, cbtBySubject, sheets) {
+        sheets.forEach(function(sheet) {
+            if (sheet.removed[studentId] || !sheet.entries[studentId]) return;
+            var at = subjects.findIndex(function(s) { return sameName(s.name, sheet.subject); });
+            var cbtKey = Object.keys(cbtBySubject).find(function(k) { return sameName(k, sheet.subject); });
+            var c = ds.combineScores(cbtKey ? ds.splitCbtResults(cbtBySubject[cbtKey]) : null, sheet.entries[studentId], sheet);
+            if (!c || !c.typed) return;
+            var grade = computeGrade(c.percentage);
+            var row = {
+                name: at >= 0 ? subjects[at].name : sheet.subject,
+                score: c.total, caScore: c.ca, caTotal: c.caMax, examScore: c.exam, examTotal: c.examMax,
+                totalPossible: c.possible, percentage: c.percentage,
+                grade: grade.letter, gradeLabel: grade.label,
+                examCount: at >= 0 ? subjects[at].examCount : 1
+            };
+            if (at >= 0) subjects[at] = row;
+            else subjects.push(row);
+        });
+    }
+
+    // ================================================================
     // AGGREGATE ENGINE — builds report card data from existing records
     // ================================================================
 
@@ -201,18 +485,15 @@
         var snapshotPromise = loadGradingSnapshot();
         snapshotPromise.catch(function() { /* handled at the await */ });
 
-        // 1. Get all students in this class
-        var students = [];
-        if (typeof ds.getClassStudents === 'function') {
-            students = await ds.getClassStudents(classLevel);
-        } else {
-            var allUsers = await ds.getUsers({ role: 'student' });
-            students = allUsers
-                .filter(function(s) { return s.class_level === classLevel; })
-                .map(function(s) {
-                    return { id: s.user || s.id, name: s.full_name || s.username || 'Unknown', classLevel: s.class_level };
-                });
-        }
+        // Marks typed on the Record Scores page. Like the snapshot, a failure
+        // here stops the run rather than printing cards with subjects missing.
+        var sheetsPromise = term
+            ? ds.getScoreSheets({ classLevel: classLevel, term: term, session: session })
+            : Promise.resolve([]);
+        sheetsPromise.catch(function() { /* handled at the await */ });
+
+        // 1. Get all students in this class, including those without accounts
+        var students = await ds.getClassListWithRoster(classLevel);
 
         if (students.length === 0) return [];
 
@@ -222,6 +503,7 @@
         //    generating class after class, or re-running the same filter, does
         //    not re-download the whole school each time.
         var snapshot = await snapshotPromise;
+        var scoreSheets = await sheetsPromise;
         var allResults = snapshot.results;
         var deletedExamIds = snapshot.deletedExamIds;
 
@@ -231,25 +513,6 @@
         // questions and embedded images included, one request at a time.
         var examTitleCache = snapshot.examTitles;
 
-        // Term-signature detection — matches "1st term", "first term", "term 1", etc.
-        // Returns which term (1, 2, 3) a text mentions, or null if it has no term signature.
-        function detectTerm(text) {
-            if (!text) return null;
-            // Canonical mapping first (Utils.CBT_TERMS) — also catches bare
-            // titles like "SECOND" or "2nd" that lack the word "term", which
-            // otherwise leak into every term's report via include-by-default
-            if (window.Utils && typeof Utils.normalizeTerm === 'function') {
-                var canon = Utils.normalizeTerm(text);
-                if (canon === '1st Term') return 1;
-                if (canon === '2nd Term') return 2;
-                if (canon === '3rd Term') return 3;
-            }
-            var t = String(text).toLowerCase();
-            if (/\b(1st|first|one)\s*term\b|\bterm\s*(1|one)\b/.test(t)) return 1;
-            if (/\b(2nd|second|two)\s*term\b|\bterm\s*(2|two)\b/.test(t)) return 2;
-            if (/\b(3rd|third|three)\s*term\b|\bterm\s*(3|three)\b/.test(t)) return 3;
-            return null;
-        }
         var requestedTerm = detectTerm(term);
 
         // Filter to completed results for students in this class
@@ -285,19 +548,7 @@
             return true;
         });
 
-        // De-duplicate: one result per (student, exam), keeping the most
-        // recent submission. Offline-sync retries and retake flows can leave
-        // duplicate records for the same exam, which double the subject's
-        // score AND total (e.g. a 30-point ICT exam showing as /60).
-        var dedupedByKey = {};
-        classResults.forEach(function(r) {
-            var key = r.studentId + '::' + (r.examId || (r.examSubject + '|' + r.examTitle));
-            var prev = dedupedByKey[key];
-            var rTime = new Date(r.submittedAt || 0).getTime() || 0;
-            var pTime = prev ? (new Date(prev.submittedAt || 0).getTime() || 0) : -1;
-            if (!prev || rTime >= pTime) dedupedByKey[key] = r;
-        });
-        classResults = Object.keys(dedupedByKey).map(function(k) { return dedupedByKey[k]; });
+        classResults = latestPerExam(classResults);
 
         // Diagnostic: which exams grade each subject (check DevTools console
         // when a subject total looks doubled — every contributing exam is listed)
@@ -313,6 +564,13 @@
         // 3. Group results by student, then by subject
         var studentSubjectScores = {};
         students.forEach(function(s) { studentSubjectScores[s.id] = {}; });
+
+        // The same results, kept whole, for putting typed marks beside them.
+        var cbtResults = {};
+        classResults.forEach(function(r) {
+            var mine = cbtResults[r.studentId] = cbtResults[r.studentId] || {};
+            (mine[r.examSubject || 'Unknown'] = mine[r.examSubject || 'Unknown'] || []).push(r);
+        });
 
         // CA (continuous assessment) component of a result. Prefer the
         // dedicated CA field entered on the exam results page; fall back to
@@ -422,6 +680,8 @@
                 };
             });
 
+            applyScoreSheets(subjects, student.id, cbtResults[student.id] || {}, scoreSheets);
+
             // Sort subjects alphabetically
             subjects.sort(function(a, b) { return a.name.localeCompare(b.name); });
 
@@ -482,13 +742,14 @@
         if (typeof ds.gradeForPercentage === 'function') {
             return ds.gradeForPercentage(percentage);
         }
-        if (percentage >= 96) return { letter: 'A++', label: 'Outstanding' };
-        if (percentage >= 91) return { letter: 'A+', label: 'Excellent' };
+        if (percentage >= 100) return { letter: 'A++', label: 'Outstanding' };
+        if (percentage >= 90) return { letter: 'A+', label: 'Excellent' };
         if (percentage >= 80) return { letter: 'A', label: 'Very Good' };
-        if (percentage >= 70) return { letter: 'B+', label: 'Good' };
+        if (percentage >= 70) return { letter: 'A-', label: 'Good' };
         if (percentage >= 60) return { letter: 'B', label: 'Credit' };
-        if (percentage >= 50) return { letter: 'C+', label: 'Pass' };
-        return { letter: 'C', label: 'Weak' };
+        if (percentage >= 50) return { letter: 'C', label: 'Pass' };
+        if (percentage >= 40) return { letter: 'D', label: 'Fair' };
+        return { letter: 'E', label: 'Weak' };
     }
 
     // ================================================================

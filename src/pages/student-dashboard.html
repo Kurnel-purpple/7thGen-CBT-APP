@@ -448,6 +448,16 @@
     <script src="../modules/cbt/js/activityWatcher.js"></script>
     <script src="../modules/cbt/js/hallCheck.js"></script>
     <script src="../modules/cbt/js/studentDashboard.js"></script>
+    <script src="../js/pullToRefresh.js"></script>
+    <script>
+        PullToRefresh.init({
+            canRefresh: () => !!studentDashboard.user,
+            onRefresh: () => {
+                sessionStorage.setItem('force_refresh_dashboard', '1');
+                return studentDashboard.loadData();
+            }
+        });
+    </script>
 
     <!-- Change Password Modal -->
     <div id="change-password-modal" class="modal" style="display: none; z-index: 3000;">

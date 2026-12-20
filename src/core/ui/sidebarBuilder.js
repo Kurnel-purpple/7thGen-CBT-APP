@@ -92,7 +92,7 @@ export function renderModuleNavItems(containerEl, { currentModuleId = null, role
             link.className = 'sidebar-nav-item';
             link.href = resolveNavPath(item.path);
             link.innerHTML = `
-                <span class="nav-icon">${getModuleIcon(item.moduleId)}</span>
+                <span class="nav-icon">${getModuleIcon(item.icon || item.moduleId)}</span>
                 <span class="sidebar-nav-label">${escapeHtml(item.label)}</span>
             `;
             containerEl.appendChild(link);
@@ -294,6 +294,7 @@ function getModuleIcon(moduleId) {
     const icons = {
         cbt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>',
         attendance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>',
+        record_scores: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M16 4h2a2 2 0 012 2v3"/><path d="M8 4H6a2 2 0 00-2 2v14a2 2 0 002 2h5"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 11h6"/><path d="M8 15h3"/><path d="M19.4 12.6a1.5 1.5 0 012.1 2.1L16 20.2l-2.8.7.7-2.8z"/></svg>',
         report_cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
         question_bank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
         calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',

@@ -217,6 +217,41 @@ const examResults = {
         }));
     },
 
+    /** Swipe down to refresh: only once the first load has put an exam on screen. */
+    canRefresh: () => !!examResults.currentExam,
+
+    /**
+     * Fetch this exam's results again. Scores typed but not saved yet are put
+     * back on top of the fresh data, so refreshing never costs a teacher work.
+     */
+    refresh: async () => {
+        const examId = examResults.currentExam.id;
+        const drafts = examResults.results.map(r => ({
+            id: r.id,
+            theory: examResults.manualTheoryScores[r.id],
+            ca: examResults.caScores[r.id],
+            savedTheory: r.manualTheoryScore,
+            savedCa: r.caScore
+        }));
+        const [exam, rawResults] = await Promise.all([
+            dataService.getExamById(examId),
+            dataService.getResults({ examId, forceRefresh: true })
+        ]);
+        if (!exam || (rawResults.length === 0 && examResults.results.length > 0)) return;
+
+        examResults.currentExam = exam;
+        examResults.hasTheoryQuestions = exam.questions.some(q => q.type === 'theory');
+        examResults.results = examResults._processResults(rawResults, exam);
+        drafts.forEach(d => {
+            if (d.theory !== undefined && d.theory !== d.savedTheory) examResults.manualTheoryScores[d.id] = d.theory;
+            if (d.ca !== undefined && d.ca !== d.savedCa) examResults.caScores[d.id] = d.ca;
+        });
+        examResults.renderExpectedBar();
+        examResults.renderStats();
+        examResults.renderTable();
+        examResults.renderCards();
+    },
+
     init: async () => {
         const params = new URLSearchParams(window.location.search);
         const examId = params.get('examId');

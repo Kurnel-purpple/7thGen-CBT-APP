@@ -20,6 +20,12 @@
         ]
     };
 
+    // Classes that do not sit CBT exams. Kept out of CLASSES_BY_LEVEL so they
+    // never show up where exams, homework or the question bank pick a class;
+    // pages about typed scores and results ask for them with withEarlyClasses().
+    const EARLY_CLASSES = ['KG1', 'KG2', 'KG3', 'Grade 1', 'Grade 2', 'Grade 3']
+        .map((c) => ({ value: c, text: c.replace(/^KG(\d)/, 'KG $1') }));
+
     const SUBJECTS_BY_LEVEL = {
         secondary: [
             'Maths', 'English (grammar)', 'English (comprehension)', 'English (composition)',
@@ -69,6 +75,19 @@
         return flat;
     }
 
+    function getEarlyClasses() {
+        return EARLY_CLASSES.map((c) => ({ ...c }));
+    }
+
+    /**
+     * The same academic data with KG 1 to Grade 3 added as a level of its own.
+     * @param {{classesByLevel: Object}} academic from getAcademicEntities/getCatalog
+     */
+    function withEarlyClasses(academic) {
+        if (!academic) return academic;
+        return { ...academic, classesByLevel: { ...academic.classesByLevel, early: getEarlyClasses() } };
+    }
+
     function getCatalog(options) {
         return {
             levelLabels: { ...LEVEL_LABELS },
@@ -79,7 +98,7 @@
 
     // End-of-session promotion ladder: each class advances to the next at
     // the start of a new school session; the top class graduates.
-    const PROMOTION_LADDER = ['Grade 4', 'Grade 5&6', 'JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3'];
+    const PROMOTION_LADDER = ['KG1', 'KG2', 'KG3', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5&6', 'JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3'];
     const GRADUATED_CLASS = 'Graduated';
 
     // Compare class names ignoring spaces/case so "JSS 1", "jss1" and "JSS1"
@@ -110,6 +129,8 @@
         GRADUATED_CLASS,
         getCatalog,
         getAllClasses,
+        getEarlyClasses,
+        withEarlyClasses,
         getClassesByLevel,
         getSubjectsByLevel,
         getNextClass

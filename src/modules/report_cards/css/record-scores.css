@@ -1,0 +1,183 @@
+/* Record Scores: a class list with score boxes.
+   Desktop is a table; on phones each student becomes a block with the boxes in
+   one row, so nothing scrolls sideways while typing. */
+
+.app-topbar {
+    display: flex; align-items: center; min-height: 64px; padding: 0 32px; flex-shrink: 0; box-sizing: border-box;
+    background: var(--card-bg); border-bottom: 1px solid var(--border-color);
+}
+.rs-title { margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-color); font-family: var(--font-heading); }
+.rs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rs-main-content [hidden], .rs-dialog[hidden] { display: none !important; }
+
+/* ---- fields ---- */
+.rs-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rs-field > span { font-size: 0.82rem; font-weight: 600; color: var(--light-text); }
+.rs-field p { margin: 0; font-size: 0.85rem; color: var(--light-text); line-height: 1.5; }
+.rs-field select, .rs-field input, .rs-gate input, .rs-dialog textarea {
+    width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px;
+    background: var(--card-bg); color: var(--text-color); font: inherit; font-size: 0.95rem; box-sizing: border-box;
+}
+.rs-field select:focus, .rs-field input:focus, .rs-gate input:focus, .rs-dialog textarea:focus {
+    outline: none; border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+.rs-pickers { display: grid; grid-template-columns: 1fr 1.8fr 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+.rs-main-content .rs-error, .rs-dialog .rs-error { margin: 0; font-size: 0.86rem; font-weight: 600; color: #C5221F; }
+[data-theme="dark"] .rs-main-content .rs-error, [data-theme="dark"] .rs-dialog .rs-error { color: #F28B82; }
+.rs-error:empty { display: none; }
+
+/* ---- class code ---- */
+.rs-gate { display: flex; justify-content: center; padding-top: 8vh; }
+.rs-gate form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.rs-gate h2 { margin: 0; font-size: 1.35rem; color: var(--text-color); }
+.rs-gate p { margin: 0; color: var(--light-text); line-height: 1.5; font-size: 0.92rem; }
+.rs-gate input { text-align: center; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.24em; padding: 12px; font-variant-numeric: tabular-nums; }
+.rs-gate input::placeholder { color: color-mix(in srgb, var(--light-text) 40%, transparent); }
+
+/* ---- form type + status ---- */
+.rs-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.rs-seg { display: inline-flex; padding: 4px; gap: 4px; border-radius: 12px; background: color-mix(in srgb, var(--text-color) 7%, transparent); }
+.rs-seg button {
+    border: none; background: none; color: var(--light-text); font: inherit; font-size: 0.86rem; font-weight: 600;
+    padding: 9px 16px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+}
+.rs-seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text-color); box-shadow: 0 1px 3px rgba(0,0,0,0.14); }
+.rs-status { margin: 0; font-size: 0.86rem; color: var(--light-text); text-align: right; }
+.rs-unsaved { color: #B45309; }
+[data-theme="dark"] .rs-unsaved { color: #FBBC04; }
+.rs-info {
+    display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 14px; border-radius: 10px;
+    background: var(--primary-light); color: var(--text-color); font-size: 0.88rem; line-height: 1.5;
+}
+.rs-info svg { flex: 0 0 auto; margin-top: 2px; color: var(--primary-color); }
+.rs-info p { margin: 0; }
+.rs-info p + p { margin-top: 4px; }
+
+/* ---- table ---- */
+.rs-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rs-table th, .rs-table td { padding: 8px 10px; text-align: center; vertical-align: middle; }
+.rs-table thead th { font-size: 0.8rem; font-weight: 600; color: var(--light-text); border-bottom: 1px solid var(--border-color); vertical-align: bottom; }
+.rs-table thead .rs-in > span { display: block; color: var(--text-color); margin-bottom: 4px; }
+.rs-table tbody tr { border-bottom: 1px solid var(--border-color); }
+.rs-table tbody tr[data-row]:hover { background: color-mix(in srgb, var(--primary-color) 5%, transparent); }
+.rs-table .rs-n { width: 34px; color: var(--light-text); font-size: 0.84rem; font-weight: 500; }
+.rs-table .rs-name { text-align: left; font-weight: 600; color: var(--text-color); font-size: 0.94rem; }
+.rs-table thead .rs-name { color: var(--light-text); font-size: 0.8rem; }
+.rs-note { display: block; font-style: normal; font-weight: 500; font-size: 0.78rem; color: #B45309; margin-top: 2px; }
+[data-theme="dark"] .rs-note { color: #FBBC04; }
+.rs-in input {
+    width: 72px; min-height: 42px; padding: 8px; text-align: center; border: 1px solid var(--border-color); border-radius: 9px;
+    background: var(--card-bg); color: var(--text-color); font: inherit; font-size: 1rem; font-weight: 600; box-sizing: border-box;
+    font-variant-numeric: tabular-nums;
+}
+.rs-table thead input { width: 46px; min-height: 30px; padding: 4px; font-size: 0.85rem; }
+.rs-in input:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 16%, transparent); }
+.rs-in input.is-bad { border-color: #D93025; background: color-mix(in srgb, #D93025 9%, var(--card-bg)); }
+.rs-locked {
+    display: inline-block; min-width: 72px; line-height: 42px; box-sizing: border-box; border-radius: 9px;
+    background: color-mix(in srgb, var(--text-color) 8%, transparent); color: var(--text-color); font-weight: 700; padding: 0 8px;
+}
+.rs-table small { font-size: 0.76rem; font-weight: 500; color: var(--light-text); margin-left: 1px; }
+.rs-out { color: var(--text-color); font-weight: 600; white-space: nowrap; }
+.rs-table tbody .rs-total { font-weight: 800; font-size: 1.02rem; }
+.rs-dash { color: var(--light-text); font-weight: 500; }
+.rs-table .rs-group td { text-align: left; padding: 22px 10px 8px; font-size: 0.84rem; font-weight: 700; color: var(--light-text); }
+.rs-table .rs-tools { width: 84px; text-align: right; white-space: nowrap; }
+.rs-icon {
+    display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 50%;
+    background: none; color: var(--light-text); cursor: pointer; padding: 0;
+}
+.rs-icon:hover { background: var(--inner-bg); color: var(--text-color); }
+.rs-empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 56px 16px; text-align: center; color: var(--light-text); line-height: 1.6; }
+
+/* ---- dialog ---- */
+.rs-dialog { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.5); }
+.rs-dialog-card { width: min(460px, 100%); max-height: 88vh; overflow-y: auto; background: var(--card-bg); border-radius: 18px; box-shadow: 0 16px 48px rgba(0,0,0,0.24); box-sizing: border-box; }
+[data-theme="dark"] .rs-dialog-card { background: var(--dm-surface-2, #22263A); border: 1px solid var(--border-color); }
+.rs-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 0 22px; }
+.rs-dialog-head h3 { margin: 0; font-size: 1.12rem; color: var(--text-color); }
+.rs-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 22px 22px; }
+.rs-dialog-body > p:not(.rs-error) { margin: 0; color: var(--light-text); font-size: 0.9rem; line-height: 1.5; }
+.rs-dialog textarea { resize: vertical; line-height: 1.6; }
+.rs-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rs-dialog-actions .btn-primary { margin-left: auto; }
+.rs-dialog .ghost-cta { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 0; border: none; background: none; font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--primary-color); cursor: pointer; text-align: left; }
+.rs-dialog .ghost-cta.rs-danger { color: #D93025; }
+[data-theme="dark"] .rs-dialog .ghost-cta.rs-danger { color: #F28B82; }
+.rs-list { list-style: none; margin: 0; padding: 0; }
+.rs-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-color); color: var(--text-color); }
+
+/* ---- voice: the dock takes the action bar's place while listening ---- */
+body.voice-listening #rs-actions { display: none; }
+.rs-table tr.voice-current { box-shadow: none !important; outline: 2px solid var(--primary-color); outline-offset: -1px; border-radius: 10px; }
+
+#rs-actions .bottom-nav-item:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 1100px) {
+    .rs-in input, .rs-locked { width: 60px; min-width: 60px; }
+    .rs-table th, .rs-table td { padding: 8px 6px; }
+}
+
+/* ---- phones ---- */
+@media (max-width: 768px) {
+    .app-topbar { min-height: 56px; padding: 0 14px; }
+    .rs-pickers { grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+    .rs-pickers .rs-class, .rs-pickers .rs-grow { grid-column: 1 / -1; }
+    .rs-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+    .rs-seg { display: grid; grid-template-columns: 1fr 1.6fr; }
+    .rs-seg button { padding: 10px 6px; min-height: 44px; }
+    .rs-status { text-align: left; }
+
+    /* Each student: name and tools, then total and grade, then the boxes two to
+       a row with their labels beside them. */
+    .rs-table, .rs-table thead, .rs-table tbody { display: block; }
+    .rs-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: center; padding: 12px 0 14px; position: relative; }
+    .rs-table th, .rs-table td { padding: 0; }
+    .rs-table thead th { border: none; }
+    .rs-table thead tr { border-bottom: 1px solid var(--border-color); padding-top: 4px; }
+    .rs-table .rs-n, .rs-table thead .rs-name, .rs-table thead .rs-out, .rs-table thead .rs-tools { display: none; }
+
+    /* Left box against the left edge, right box against the right edge. */
+    .rs-table .rs-in { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+    .rs-table .rs-in:is([data-label="Exam"], [data-label="2nd CA"], [data-label="Theory"]) { justify-content: flex-end; }
+    .rs-table thead .rs-in > span { margin: 0; white-space: nowrap; }
+    .rs-table thead input { width: 58px; min-height: 40px; font-size: 0.95rem; }
+    .rs-table.is-detailed thead .rs-in > span { min-width: 66px; text-align: left; }
+    .rs-table.is-detailed thead .rs-in:is([data-label="2nd CA"], [data-label="Theory"]) > span { min-width: 50px; }
+
+    .rs-table tbody .rs-name { display: contents; }
+    .rs-table tbody .rs-name > span { grid-column: 1 / -1; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rs-table tr:has([data-remove]) .rs-name > span { padding-right: 40px; }
+    .rs-table tr:has([data-edit]) .rs-name > span { padding-right: 76px; }
+    .rs-table tbody .rs-note { order: 4; grid-column: 1 / -1; margin: 0; }
+    .rs-table tbody .rs-tools { position: absolute; right: -8px; top: 12px; width: auto; }
+
+    /* Results, not boxes: plain figures in the middle of the row. The total is
+       the wider of the two, so both shift right a little to look centred. */
+    .rs-table tbody .rs-out { order: 1; display: flex; align-items: baseline; gap: 2px; position: relative; left: 14px; }
+    .rs-table tbody .rs-total { justify-content: flex-end; padding-right: 10px; font-size: 1.1rem; }
+    .rs-table tbody .rs-grade { justify-content: flex-start; padding-left: 10px; font-size: 1.1rem; font-weight: 800; }
+    .rs-table tbody .rs-total::before, .rs-table tbody .rs-grade::before { font-size: 0.82rem; font-weight: 500; color: var(--light-text); margin-right: 6px; }
+    .rs-table tbody .rs-total::before { content: 'Total'; }
+    .rs-table tbody .rs-grade::before { content: 'Grade'; }
+    .rs-table tbody .rs-exam { display: none; }
+
+    .rs-table tbody .rs-in { order: 2; }
+    .rs-table tbody .rs-in::before { content: attr(data-label); font-size: 0.86rem; font-weight: 500; color: var(--light-text); text-align: left; }
+    .is-detailed tbody .rs-in::before { min-width: 66px; }
+    .is-detailed tbody .rs-in:is([data-label="2nd CA"], [data-label="Theory"])::before { min-width: 50px; }
+    .rs-table tbody .rs-in input { width: 58px; min-height: 44px; padding: 0 4px; }
+    .rs-locked { width: auto; min-width: 58px; min-height: 44px; line-height: 44px; padding: 0 6px; }
+    .rs-span2 { grid-column: span 2; }
+
+    .rs-table tr.voice-current { box-shadow: 0 0 0 6px var(--primary-light) !important; outline-offset: 6px; border-radius: 6px; }
+
+    /* "student 3" needs a number to point at */
+    .rs-voice .rs-table tbody .rs-name > span::before { content: attr(data-n) '. '; color: var(--light-text); font-weight: 500; }
+    .rs-table .rs-group { padding: 18px 0 8px; }
+    .rs-table .rs-group td { grid-column: 1 / -1; padding: 0; }
+    .rs-icon { width: 34px; }
+    .rs-dialog { align-items: flex-end; padding: 0; }
+    .rs-dialog-card { width: 100%; border-radius: 18px 18px 0 0; }
+}

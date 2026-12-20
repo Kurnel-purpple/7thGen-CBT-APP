@@ -42,6 +42,10 @@
                         <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
                         <span class="sidebar-nav-label">Tenants</span>
                     </a>
+                    <a href="#ma-memory" class="sidebar-nav-item" id="ma-memory-link">
+                        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span>
+                        <span class="sidebar-nav-label">Server</span>
+                    </a>
                 </nav>
 
                 <div class="sidebar-divider"></div>
@@ -123,6 +127,22 @@
                         <span class="hw-section-meta" id="ma-list-meta">0 total</span>
                     </div>
                     <div id="ma-tenants-list" class="hw-list" aria-live="polite"></div>
+                </section>
+
+                <section class="hw-section" id="ma-memory">
+                    <div class="hw-section-head">
+                        <div>
+                            <span class="hw-section-eyebrow">Server</span>
+                            <h2 class="hw-section-title">Server memory</h2>
+                        </div>
+                        <span class="hw-section-meta" id="ma-memory-meta"></span>
+                    </div>
+                    <div class="ma-memory-options" id="ma-memory-options" role="radiogroup" aria-label="Server memory"></div>
+                    <div class="ma-memory-foot">
+                        <p>More memory costs more on Fly. Changing it restarts the server, so every school is offline for a short while.</p>
+                        <button type="button" class="btn-primary" id="ma-memory-change" disabled>Change memory</button>
+                    </div>
+                    <div id="ma-memory-note" class="hw-status" role="status"></div>
                 </section>
             </main>
         </div>
@@ -224,6 +244,35 @@
         </div>
     </div>
 
+    <!-- Server memory: confirm with password -->
+    <div class="hw-modal" id="ma-memory-modal" role="dialog" aria-modal="true" aria-labelledby="ma-memory-title" hidden>
+        <div class="hw-modal-backdrop" data-ma-close-memory></div>
+        <div class="hw-modal-card" role="document">
+            <div class="hw-modal-head">
+                <div>
+                    <span class="hw-section-eyebrow">Server memory</span>
+                    <h3 id="ma-memory-title"></h3>
+                </div>
+                <button type="button" class="hw-modal-close" data-ma-close-memory aria-label="Close">&times;</button>
+            </div>
+            <div class="hw-modal-body">
+                <form id="ma-memory-form" novalidate>
+                    <p class="ma-memory-lead">The server restarts and every school is offline until it is back.</p>
+                    <div class="ma-memory-warnings" id="ma-memory-warnings" hidden></div>
+                    <div class="hw-form-group">
+                        <label for="ma-memory-password">Your password</label>
+                        <input id="ma-memory-password" type="password" autocomplete="current-password">
+                    </div>
+                    <div id="ma-memory-error" class="hw-status error" role="alert"></div>
+                    <div class="hw-form-actions">
+                        <button type="submit" class="btn-primary" id="ma-memory-submit">Restart</button>
+                        <button type="button" class="hw-ghost-btn" data-ma-close-memory>Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script>
         window.toggleSidebarMobile = function () {
             var sidebar = document.getElementById('app-sidebar');
@@ -279,11 +328,14 @@
             '../js/dataService.js',
             '../js/auth.js',
             '../js/tenantService.js',
-            '../js/masterAdmin.js'
+            '../js/masterAdmin.js',
+            '../js/serverMemory.js'
         ]);
 
         if (window.masterAdmin?.init) {
             await window.masterAdmin.init();
+            // Absent when masterAdmin replaced the page with its "not allowed" notice.
+            await window.serverMemory?.init();
         }
     </script>
 </body>

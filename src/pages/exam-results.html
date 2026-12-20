@@ -148,10 +148,17 @@
             moduleScripts: [
                 '../modules/cbt/js/cbtDataService.js',
                 '../modules/cbt/js/examResults.js',
+                '../js/pullToRefresh.js',
                 // Voice Entry module: floating mic for "student 1, 40, 20"
                 '../js/voiceInput.js',
                 '../modules/cbt/js/resultsVoice.js'
             ]
+        });
+
+        window.PullToRefresh?.init({
+            keepsTyping: true,
+            canRefresh: () => examResults.canRefresh(),
+            onRefresh: () => examResults.refresh()
         });
     </script>
 </body>

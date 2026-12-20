@@ -103,10 +103,16 @@
                 '../modules/cbt/js/cbtDataService.js',
                 '../modules/cbt/js/activityWatcher.js',
                 '../modules/cbt/js/results.js',
+                '../js/pullToRefresh.js',
                 // Voice Entry module: mark theory answers by voice
                 '../js/voiceInput.js',
                 '../modules/cbt/js/theoryVoice.js'
             ]
+        });
+
+        window.PullToRefresh?.init({
+            canRefresh: () => resultsController.canRefresh(),
+            onRefresh: () => resultsController.refresh()
         });
     </script>
 </body>

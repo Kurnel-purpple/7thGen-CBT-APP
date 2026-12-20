@@ -677,10 +677,11 @@ class DataService {
         let values = [];
         try {
             if (typeof window !== 'undefined' && window.academicEntities && window.academicEntities.getAllClasses) {
-                values = window.academicEntities.getAllClasses().map((c) => c.value);
+                values = window.academicEntities.getAllClasses().map((c) => c.value)
+                    .concat((window.academicEntities.getEarlyClasses?.() || []).map((c) => c.value));
             }
         } catch (_) { /* ignore */ }
-        if (!values.length) values = ['Grade 4', 'Grade 5&6', 'JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3'];
+        if (!values.length) values = ['KG1', 'KG2', 'KG3', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5&6', 'JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3'];
         values = values.concat(['Graduated']);
         const match = values.find((val) => norm(val) === key);
         return match || raw;

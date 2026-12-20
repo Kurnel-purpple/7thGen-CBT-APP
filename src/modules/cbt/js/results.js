@@ -12,6 +12,27 @@ const resultsController = {
         return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
+    /** Swipe down to refresh: off while a teacher has theory marks not saved yet. */
+    canRefresh: () => {
+        const r = resultsController.currentResult;
+        if (!r) return false;
+        const saved = r.theoryScores || {};
+        const typed = resultsController.theoryScores;
+        return Object.keys(typed).every(k => Number(typed[k] || 0) === Number(saved[k] || 0));
+    },
+
+    refresh: async () => {
+        const result = await dataService.getResultById(resultsController.currentResult.id);
+        let exam = resultsController.currentExam;
+        try {
+            exam = await dataService.getExamById(result.examId) || exam;
+        } catch (_) { /* students may not read a closed exam: keep what we have */ }
+        resultsController.currentResult = result;
+        resultsController.currentExam = exam;
+        resultsController.theoryScores = { ...(result.theoryScores || {}) };
+        resultsController.render(result, exam, dataService.getCurrentUser());
+    },
+
     init: async () => {
         const params = new URLSearchParams(window.location.search);
         const resultId = params.get('id');

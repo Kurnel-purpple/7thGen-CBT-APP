@@ -44,6 +44,10 @@
                 </button>
 
                 <nav class="sidebar-nav">
+                    <a href="record-scores.html" class="sidebar-nav-item">
+                        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M16 4h2a2 2 0 012 2v3"/><path d="M8 4H6a2 2 0 00-2 2v14a2 2 0 002 2h5"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 11h6"/><path d="M8 15h3"/><path d="M19.4 12.6a1.5 1.5 0 012.1 2.1L16 20.2l-2.8.7.7-2.8z"/></svg></span>
+                        <span class="sidebar-nav-label">Record Scores</span>
+                    </a>
                     <a href="#" class="sidebar-nav-item active" data-rc-nav="generate">
                         <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span>
                         <span class="sidebar-nav-label">Generate</span>
@@ -313,22 +317,8 @@
                                 <p class="rc-tpl-hint">Printed above the columns as <strong>CA 40</strong> and <strong>Exam 60</strong>. Totals come from the marks themselves &mdash; this only sets what they are measured against.</p>
 
                                 <h3 class="rc-tpl-heading">Grading scale</h3>
-                                <p class="rc-tpl-hint" style="margin:0 0 12px;">This is what decides each grade <em>and</em> what prints as the key on the card &mdash; the two can never disagree. Each band runs from its mark up to just below the one above it; the lowest always reaches&nbsp;0.</p>
-                                <div class="rc-grade-scale">
-                                    <div class="rc-grade-head">
-                                        <span>From&nbsp;%</span>
-                                        <span>Range</span>
-                                        <span>Grade</span>
-                                        <span>Remark</span>
-                                        <span class="rc-grade-head-spacer"></span>
-                                    </div>
-                                    <div id="rc-grade-rows"></div>
-                                    <button type="button" class="ghost-cta" id="rc-grade-add">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-                                        Add band
-                                    </button>
-                                    <p class="rc-tpl-hint" id="rc-grade-preview"></p>
-                                </div>
+                                <p class="rc-tpl-hint" style="margin:0 0 12px;">The same grades are used for every class and print as the key on the card.</p>
+                                <p class="rc-tpl-hint" id="rc-grade-key" style="margin:0; font-weight:600;"></p>
 
                                 <h3 class="rc-tpl-heading">Sections to include</h3>
                                 <div class="rc-tpl-toggles">
@@ -359,7 +349,7 @@
                 <div class="rc-view" id="rc-view-access-codes">
                     <section class="rc-hero">
                         <h2>Class Access Codes</h2>
-                        <p>Generate 6-digit access codes for each class. Teachers need these codes to access the Report Cards page for their assigned class.</p>
+                        <p>Generate 6-digit access codes for each class. Teachers need these codes to open Report Cards and Record Scores for their class.</p>
                     </section>
 
                     <section class="rc-panel">

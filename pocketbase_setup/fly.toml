@@ -33,7 +33,7 @@ swap_size_mb = 512
   source = "pb_data"
   destination = "/pb/pb_data"
 
-[[vm]]
-  memory = "2048mb"
-  cpu_kind = "shared"
-  cpus = 1
+# No [[vm]] section on purpose. The memory size is chosen on the Master Admin
+# page (pb_hooks/server_memory.pb.js), or with `fly scale memory`. Without the
+# section `fly deploy` keeps the live size; with it, every deploy would
+# overwrite the chosen one.

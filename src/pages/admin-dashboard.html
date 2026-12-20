@@ -3356,6 +3356,21 @@
     <script src="../modules/report_cards/js/reportCardDataService.js"></script>
     <script src="../modules/report_cards/js/reportCardTemplate.js"></script>
     <script src="../js/auth.js"></script>
+    <script src="../js/pullToRefresh.js"></script>
+    <script>
+        // Off on the screens that are forms: a refresh there could disturb
+        // what the admin is typing or has ticked.
+        PullToRefresh.init({
+            canRefresh: () => !!currentVersion && !['settings-section', 'school-branding-section', 'term-dates-section', 'promote-section']
+                .some((id) => document.getElementById(id)?.getClientRects().length),
+            onRefresh: async () => {
+                await loadData();
+                if (activeAdminSection === 'teachers') renderTeacherCards();
+                if (activeAdminSection === 'students') renderStudentCards();
+                if (activeAdminSection === 'exams-list') filterExams();
+            }
+        });
+    </script>
 
     <script>
         let currentUser = null;
@@ -4482,7 +4497,8 @@
         };
 
         // ===== Student Cards =====
-        const studentClassOptions = ['JSS 1', 'JSS 2', 'JSS 3', 'SS 1', 'SS 2', 'SS 3', 'Grade 4', 'Grade 5&6'];
+        // KG 1 to Grade 3 accounts are only for viewing results (no CBT).
+        const studentClassOptions = ['KG1', 'KG2', 'KG3', 'Grade 1', 'Grade 2', 'Grade 3', 'JSS 1', 'JSS 2', 'JSS 3', 'SS 1', 'SS 2', 'SS 3', 'Grade 4', 'Grade 5&6'];
 
         function refreshClassFilter() {
             const classFilter = document.getElementById('student-class-filter');
@@ -7326,6 +7342,7 @@
             errorEl.style.display = 'none';
             const normalize = value => String(value || '').replace(/\s+/g, '').toUpperCase();
             const previousClass = {
+                KG2: 'KG1', KG3: 'KG2', GRADE1: 'KG3', GRADE2: 'Grade 1', GRADE3: 'Grade 2', GRADE4: 'Grade 3',
                 'GRADE5&6': 'Grade 4', JSS1: 'Grade 5&6', JSS2: 'JSS1', JSS3: 'JSS2',
                 SS1: 'JSS3', SS2: 'SS1', SS3: 'SS2', GRADUATED: 'SS3'
             };
