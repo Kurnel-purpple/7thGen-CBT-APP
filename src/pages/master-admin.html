@@ -144,6 +144,24 @@
                     </div>
                     <div id="ma-memory-note" class="hw-status" role="status"></div>
                 </section>
+
+                <section class="hw-section" id="ma-rescue">
+                    <div class="hw-section-head">
+                        <div>
+                            <span class="hw-section-eyebrow">Server</span>
+                            <h2 class="hw-section-title">Rescue copy</h2>
+                        </div>
+                        <span class="hw-section-meta" id="ma-rescue-meta"></span>
+                    </div>
+                    <div class="ma-memory-foot ma-rescue-foot">
+                        <p>A copy of the whole server, with every school, account, exam, answer and uploaded file. If the server is ever lost, it can be put back exactly as it was when the copy was made: in the PocketBase admin, open Settings, then Backups, upload the file and choose Restore.</p>
+                        <div class="ma-rescue-actions">
+                            <button type="button" class="hw-ghost-btn" id="ma-rescue-get" disabled>Download last copy</button>
+                            <button type="button" class="btn-primary" id="ma-rescue-make" disabled>Make rescue copy</button>
+                        </div>
+                    </div>
+                    <div id="ma-rescue-note" class="hw-status" role="status"></div>
+                </section>
             </main>
         </div>
     </div>
@@ -244,6 +262,40 @@
         </div>
     </div>
 
+    <!-- Rescue copy: confirm with password -->
+    <div class="hw-modal" id="ma-rescue-modal" role="dialog" aria-modal="true" aria-labelledby="ma-rescue-title" hidden>
+        <div class="hw-modal-backdrop" data-ma-close-rescue></div>
+        <div class="hw-modal-card" role="document">
+            <div class="hw-modal-head">
+                <div>
+                    <span class="hw-section-eyebrow">Rescue copy</span>
+                    <h3 id="ma-rescue-title"></h3>
+                </div>
+                <button type="button" class="hw-modal-close" data-ma-close-rescue aria-label="Close">&times;</button>
+            </div>
+            <div class="hw-modal-body">
+                <form id="ma-rescue-form" novalidate>
+                    <p class="ma-memory-lead" id="ma-rescue-lead"></p>
+                    <div class="ma-memory-warnings" id="ma-rescue-warnings" hidden></div>
+                    <label class="ma-rescue-anyway" id="ma-rescue-anyway-row" hidden>
+                        <input type="checkbox" id="ma-rescue-anyway">
+                        <span>Make it anyway</span>
+                    </label>
+                    <p class="ma-memory-lead">It holds every school's private data, including everyone's sign-in details. Keep it on a private drive, never in GitHub or a shared folder.</p>
+                    <div class="hw-form-group">
+                        <label for="ma-rescue-password">Your password</label>
+                        <input id="ma-rescue-password" type="password" autocomplete="current-password">
+                    </div>
+                    <div id="ma-rescue-error" class="hw-status error" role="alert"></div>
+                    <div class="hw-form-actions">
+                        <button type="submit" class="btn-primary" id="ma-rescue-submit">Make and download</button>
+                        <button type="button" class="hw-ghost-btn" data-ma-close-rescue>Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Server memory: confirm with password -->
     <div class="hw-modal" id="ma-memory-modal" role="dialog" aria-modal="true" aria-labelledby="ma-memory-title" hidden>
         <div class="hw-modal-backdrop" data-ma-close-memory></div>
@@ -329,13 +381,15 @@
             '../js/auth.js',
             '../js/tenantService.js',
             '../js/masterAdmin.js',
-            '../js/serverMemory.js'
+            '../js/serverMemory.js',
+            '../js/schoolBackup.js',
+            '../js/rescueCopy.js'
         ]);
 
         if (window.masterAdmin?.init) {
             await window.masterAdmin.init();
             // Absent when masterAdmin replaced the page with its "not allowed" notice.
-            await window.serverMemory?.init();
+            await Promise.all([window.serverMemory?.init(), window.rescueCopy?.init()]);
         }
     </script>
 </body>

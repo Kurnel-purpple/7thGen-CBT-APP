@@ -216,6 +216,10 @@
                             <svg class="ma-fold-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
                             <h3 class="hw-row-title">${this.escape(tenant.name || tenant.schoolVersion)}</h3>
                             <div class="hw-row-aside">
+                                <button type="button" class="hw-ghost-btn ma-backup-btn" data-ma-action="backup" title="Back up data" aria-label="Back up data">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                    <span>Back up data</span>
+                                </button>
                                 <button type="button" class="hw-icon-btn" data-ma-action="edit" title="Edit" aria-label="Edit tenant">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                                 </button>
@@ -248,11 +252,21 @@
                     });
                 }
 
+                const backupBtn = row.querySelector('[data-ma-action="backup"]');
+                if (backupBtn) {
+                    backupBtn.addEventListener('click', (event) => {
+                        event.stopPropagation();
+                        const tenant = this.tenants.find((t) => t.id === id);
+                        if (tenant) global.schoolBackup?.open(tenant);
+                    });
+                }
+
                 const head = row.querySelector('[data-ma-fold]');
                 if (!head) return;
                 const toggle = () => this.toggleTenant(id, row, head);
                 head.addEventListener('click', toggle);
                 head.addEventListener('keydown', (event) => {
+                    if (event.target !== head) return; // Enter on a button inside is that button's
                     if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
                         toggle();

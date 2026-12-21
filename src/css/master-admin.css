@@ -224,3 +224,32 @@
     .ma-memory-options { grid-template-columns: repeat(2, 1fr); }
     .ma-memory-foot { flex-direction: column; align-items: stretch; }
 }
+
+/* ---------- Back up one school's data ---------- */
+.ma-tenant-head .hw-row-aside { display: flex; align-items: center; gap: 4px; }
+.ma-backup-btn { display: inline-flex; align-items: center; gap: 6px; background: none; }
+
+@media (max-width: 768px) {
+    .ma-backup-btn { width: 44px; height: 44px; padding: 0; justify-content: center; }
+    .ma-backup-btn span { display: none; }
+}
+
+/* ---------- Rescue copy ---------- */
+#ma-rescue { margin-top: 48px; }
+.ma-rescue-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.ma-rescue-actions .hw-ghost-btn { min-height: 44px; }
+.ma-rescue-actions .hw-ghost-btn:disabled { opacity: 0.45; cursor: default; background: none; }
+.ma-rescue-foot .btn-primary,
+.ma-rescue-foot .btn-primary:disabled { flex-shrink: 0; }
+#ma-rescue-note:empty, #ma-rescue-error:empty { display: none; }
+.ma-rescue-anyway { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-weight: 600; color: var(--text-primary); cursor: pointer; }
+.ma-rescue-anyway input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.ma-rescue-anyway[hidden] { display: none; }
+[data-theme="dark"] .ma-rescue-anyway input { color-scheme: dark; }
+.hw-status.working { color: var(--text-secondary); }
+
+@media (max-width: 768px) {
+    .ma-rescue-actions { flex-direction: column-reverse; align-items: stretch; }
+    #ma-rescue .hw-section-head { flex-wrap: wrap; }
+    #ma-rescue .hw-section-meta { flex-basis: 100%; order: 2; }
+}
